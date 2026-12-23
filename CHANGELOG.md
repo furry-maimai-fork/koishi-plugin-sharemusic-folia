@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.9 — 2026-12-24
+
+- Word-by-word lyric cards now show the upstream Folia word segmentation on each timed line: saved `wordSegments` / baked `autoWordSegments` are honored, otherwise `Intl.Segmenter` word granularity splits Chinese into words and English into words (tokens displayed with spacing). Each word-like token is mapped to its real timed `line.words` overlap and shows its duration in milliseconds underneath. Line-timed lyrics (`isWordByWord=false`) never show this section.
+
 ## 0.4.8 — 2026-12-24
 
 - Removed the fake parenthesized harmony text from the sample subtitle. Rebuilt vendor export now mounts upstream `VisualizerHarmonyOverlay` beside the visualizer and feeds it structured `lines.backgroundVocals` with the same `currentTime` MotionValue; the real harmony lyric axis renders at the top with its own timing glow and harmony translation.

@@ -58,8 +58,9 @@
         <svg class="lyrics-wave-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
         <h2>{{isInstrumental ? '纯音乐' : '歌词'}}</h2>
       </div>
-      {{if !isInstrumental && lyrics.length}}<span class="lyrics-poster-meta">共 {{lyrics.length}} 行</span>{{/if}}
-    </header>
+        {{if !isInstrumental && lyrics.length}}<span class="lyrics-poster-meta">共 {{lyrics.length}} 行</span>{{/if}}
+      </header>
+      {{if !isInstrumental && lyrics.length}}<div class="lyrics-preview-status"><span class="lyrics-status-chip{{lyricWordByWord ? ' is-active' : ''}}">{{lyricTimingLabel}}</span><span class="lyrics-status-chip{{themeHit ? ' is-active' : ''}}">{{themeStatusLabel}}</span></div>{{/if}}
     <div class="player-lyrics-body">
       {{if isInstrumental}}
       <div class="instrumental-stage">
@@ -87,7 +88,7 @@
           {{each col stanza}}
           <div class="lyric-stanza">
             {{each stanza line idx}}
-            <div class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}"><span class="lyric-time lyric-time-start">{{lyricRows[line].startTime}}</span><span class="lyric-text"><span class="lyric-main">{{@ lyricRows[line].mainHtml}}</span>{{if lyricRows[line].translationHtml}}<span class="lyric-translation">{{@ lyricRows[line].translationHtml}}</span>{{/if}}</span><span class="lyric-time lyric-time-end">{{lyricRows[line].endTime}}</span></div>
+            <div class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}"><span class="lyric-time lyric-time-start">{{lyricRows[line].startTime}}</span><span class="lyric-text"><span class="lyric-main">{{@ lyricRows[line].mainHtml}}</span>{{if lyricRows[line].translationHtml}}<span class="lyric-translation">{{@ lyricRows[line].translationHtml}}</span>{{/if}}{{if lyricRows[line].segments.length}}<span class="lyric-segments" aria-label="逐字分词与每词时长">{{each lyricRows[line].segments seg}}<span class="lyric-segment"><span class="lyric-segment-word">{{seg.text}}</span><span class="lyric-segment-ms">{{seg.durationMs}} ms</span></span>{{/each}}</span>{{/if}}</span><span class="lyric-time lyric-time-end">{{lyricRows[line].endTime}}</span></div>
             {{/each}}
           </div>
           {{/each}}
@@ -99,7 +100,7 @@
         {{each lyricStanzas stanza}}
         <div class="lyric-stanza">
           {{each stanza line idx}}
-          <div class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}"><span class="lyric-time lyric-time-start">{{lyricRows[line].startTime}}</span><span class="lyric-text"><span class="lyric-main">{{@ lyricRows[line].mainHtml}}</span>{{if lyricRows[line].translationHtml}}<span class="lyric-translation">{{@ lyricRows[line].translationHtml}}</span>{{/if}}</span><span class="lyric-time lyric-time-end">{{lyricRows[line].endTime}}</span></div>
+          <div class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}"><span class="lyric-time lyric-time-start">{{lyricRows[line].startTime}}</span><span class="lyric-text"><span class="lyric-main">{{@ lyricRows[line].mainHtml}}</span>{{if lyricRows[line].translationHtml}}<span class="lyric-translation">{{@ lyricRows[line].translationHtml}}</span>{{/if}}{{if lyricRows[line].segments.length}}<span class="lyric-segments" aria-label="逐字分词与每词时长">{{each lyricRows[line].segments seg}}<span class="lyric-segment"><span class="lyric-segment-word">{{seg.text}}</span><span class="lyric-segment-ms">{{seg.durationMs}} ms</span></span>{{/each}}</span>{{/if}}</span><span class="lyric-time lyric-time-end">{{lyricRows[line].endTime}}</span></div>
           {{/each}}
         </div>
         {{/each}}

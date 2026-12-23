@@ -30,7 +30,17 @@ export interface SongCardInput {
   /** Folia cloud theme wordColors for the active light/dark branch; only keyword hits are colored. */
   wordColors?: ReadonlyArray<{ word: string; color: string }>
   /** Real timed lyric rows used for the card display (start/end timestamps and optional translation). */
-  timedLyrics?: ReadonlyArray<{ text: string; startTime: number; endTime: number; translation?: string }>
+  timedLyrics?: ReadonlyArray<{
+    text: string; startTime: number; endTime: number; translation?: string
+    words?: ReadonlyArray<{ text: string; startTime: number; endTime: number }>
+    wordSegments?: string[]; autoWordSegments?: string[]
+  }>
+  /** True only for word-by-word lyric documents; line-timed lyrics never show segmentation. */
+  wordByWord?: boolean
+  /** Whether the cloud-cache theme lookup actually hit for this song. */
+  themeHit?: boolean
+  /** Active theme name, shown alongside a hit. */
+  themeName?: string
   /** Original song.meta.lyrics fallback. */
   meta?: { lyrics?: LyricsInput }
 }
@@ -89,7 +99,12 @@ export interface SongCardViewModel {
   /** Escaped lyric lines with safe cloud keyword `<span>` ranges (keys are plain lyric lines). */
   lyricLineHtml: Record<string, string>
   /** Two-line lyric rows: colored main text, colored translation (if present) and both timestamps. */
-  lyricRows: Record<string, { startTime: string; endTime: string; mainHtml: string; translationHtml: string | null }>
+  lyricRows: Record<string, { startTime: string; endTime: string; mainHtml: string; translationHtml: string | null; segments: Array<{ text: string; durationMs: number }> }>
+  /** Status badges at the top of the lyric sheet. */
+  lyricWordByWord: boolean
+  lyricTimingLabel: '逐字歌词' | '整行歌词'
+  themeHit: boolean
+  themeStatusLabel: string
   lyricStanzas: string[][]
   lyricColumns: Array<Array<string[]>>
   lyricMode: 'none' | 'short' | 'instrumental' | 'single' | 'full' | 'dense'

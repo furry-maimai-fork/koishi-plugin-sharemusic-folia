@@ -9,6 +9,7 @@ import {
 import { prepareCover, type PreparedCover } from './cover'
 import { hue, musicTheme } from './theme'
 import { buildWordColorRangesFromMatchers, prepareWordColorMatchers } from '../theme/wordColoring'
+import { buildCardWordTimings } from './word-segmentation'
 import type { LyricsInput, SongCardInput, SongCardViewModel } from './types'
 
 const MAX_COVER_BYTES = 6 * 1024 * 1024
@@ -373,11 +374,11 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
   const isInstrumental = rawBody.length > 0 && rawBody.length <= 2 && rawBody.every(line => INSTRUMENTAL_RE.test(line))
   const isNoLyrics = !isInstrumental && rawBody.length > 0 && rawBody.length <= 2 && rawBody.every(line => NO_LYRICS_RE.test(line))
   const lyrics = (isInstrumental || isNoLyrics) ? [] : rawBody
-  const timedQueues = new Map<string, Array<{ startTime: number; endTime: number; translation?: string }>>()
+  const timedQueues = new Map<string, Array<NonNullable<SongCardInput['timedLyrics']>[number]>>()
   for (const timed of input.timedLyrics ?? []) {
     if (!timed || typeof timed.text !== 'string') continue
     const queue = timedQueues.get(timed.text) ?? []
-    queue.push({ startTime: timed.startTime, endTime: timed.endTime, translation: typeof timed.translation === 'string' && timed.translation.trim() ? timed.translation.trim() : undefined })
+    queue.push({ ...timed, translation: typeof timed.translation === 'string' && timed.translation.trim() ? timed.translation.trim() : undefined })
     timedQueues.set(timed.text, queue)
   }
   const lyricLineHtml = renderColoredLyricLines(lyrics, input.wordColors)
@@ -390,6 +391,8 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
     return [line, {
       startTime: timed ? formatCardTime(timed.startTime) : '', endTime: timed ? formatCardTime(timed.endTime) : '',
       mainHtml: lyricLineHtml[line] ?? escapeLyricHtml(line), translationHtml: translation ? (coloredTranslations[translation] ?? escapeLyricHtml(translation)) : null,
+      segments: input.wordByWord && timed?.words?.length
+        ? buildCardWordTimings(line, timed.words, timed.wordSegments, timed.autoWordSegments) : [],
     }]
   }))
   const hasLyrics = lyrics.length > 0 || isInstrumental
@@ -476,6 +479,10 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
     lyrics,
     lyricLineHtml,
     lyricRows,
+    lyricWordByWord: Boolean(input.wordByWord),
+    lyricTimingLabel: input.wordByWord ? '逐字歌词' : '整行歌词',
+    themeHit: Boolean(input.themeHit),
+    themeStatusLabel: input.themeHit ? `主题命中${input.themeName ? ` · ${input.themeName}` : ''}` : '主题未命中',
     lyricStanzas,
     lyricColumns,
     lyricMode,

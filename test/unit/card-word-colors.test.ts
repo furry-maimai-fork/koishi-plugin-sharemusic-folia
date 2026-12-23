@@ -23,6 +23,7 @@ test('timed lyric card rows expose start/end timestamps and a colored translatio
       { text: '没有翻译的一句', startTime: 17.33, endTime: 21.5 },
     ],
     wordColors: [{ word: '夜色', color: '#66ddff' }, { word: 'Night', color: '#ffcc33' }],
+    wordByWord: true, themeHit: true, themeName: '云夜',
   })
   const first = data.lyricRows['夜色落在窗台']
   assert.equal(first.startTime, '00:12.85')
@@ -31,4 +32,7 @@ test('timed lyric card rows expose start/end timestamps and a colored translatio
   assert.match(first.translationHtml!, /color:#ffcc33/)
   assert.equal(data.lyricRows['没有翻译的一句'].translationHtml, null)
   assert.equal(data.lyricRows['没有翻译的一句'].startTime, '00:17.33')
+  assert.equal(data.lyricTimingLabel, '逐字歌词')
+  assert.equal(data.themeStatusLabel, '主题命中 · 云夜')
+  assert.equal(data.themeHit, true)
 })

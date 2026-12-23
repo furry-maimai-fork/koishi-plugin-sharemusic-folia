@@ -569,8 +569,12 @@ export class ShareMusicBotService {
       const lyricWordColors = themeResult.status === 'hit' && snapshot.source === 'cloud' && this.config.theme.keywordColoring
         ? (chosenTheme.wordColors ?? []).filter(entry => entry && typeof entry.word === 'string' && typeof entry.color === 'string')
         : []
+      const wordByWord = Boolean(lyrics.isWordByWord)
+      const themeHit = themeResult.status === 'hit' && snapshot.source === 'cloud'
+      const themeName = themeHit ? String(chosenTheme.name ?? '').trim() : ''
       const cover = await this.fetchCover(song)
-      const cardPng = await this.makeOrLoadCard(song, lyrics, cover, lyricWordColors)
+      const cardPath = this.cardPathOf(song, lyricWordColors, wordByWord, themeHit, themeName)
+      const cardPng = await this.makeOrLoadCard(song, lyrics, cover, lyricWordColors, wordByWord, themeHit, themeName, cardPath)
       const styles = this.styles()
       if (!styles.length) throw new Error('没有可用的 Folia 歌词样式')
       const latest = this.store.getFlow(flow.id)
@@ -582,10 +586,11 @@ export class ShareMusicBotService {
         expectedStage: 'style',
         nextStage: 'style',
         payloadPatch: {
-          song, lyrics, coverSaved: Boolean(cover), cardPath: this.cardPathOf(song), styles, stylePage: 1,
+          song, lyrics, coverSaved: Boolean(cover), cardPath, styles, stylePage: 1,
           lastStyleOption: null, durationMs: song.durationMs, pending: null,
           themeSnapshot: snapshot, themeStatus: themeResult.status, themeReason: themeResult.reason,
           cardWordColors: lyricWordColors,
+          cardWordByWord: wordByWord, cardThemeHit: themeHit, cardThemeName: themeName,
         },
         now: this.now(),
         ttlMs: this.config.qq.cardTtlMs,
@@ -830,8 +835,8 @@ export class ShareMusicBotService {
     return output
   }
 
-  private cardPathOf(song: Song, wordColors: ReadonlyArray<{ word: string; color: string }> = []): string {
-    const key = createHash('sha256').update(`${song.source}\n${song.id}\n${song.title}\n${artistTextOf(song)}\n${JSON.stringify(wordColors)}`).digest('hex').slice(0, 24)
+  private cardPathOf(song: Song, wordColors: ReadonlyArray<{ word: string; color: string }> = [], wordByWord = false, themeHit = false, themeName = ''): string {
+    const key = createHash('sha256').update(`${song.source}\n${song.id}\n${song.title}\n${artistTextOf(song)}\n${JSON.stringify(wordColors)}\n${wordByWord}\n${themeHit}\n${themeName}\nv2`).digest('hex').slice(0, 24)
     return path.join(this.paths.cardsDir, `${key}.png`)
   }
 
@@ -855,8 +860,7 @@ export class ShareMusicBotService {
     }
   }
 
-  private async makeOrLoadCard(song: Song, lyrics: LyricDocument, cover: Buffer | undefined, wordColors: ReadonlyArray<{ word: string; color: string }> = []): Promise<Buffer> {
-    const dest = this.cardPathOf(song, wordColors)
+  private async makeOrLoadCard(song: Song, lyrics: LyricDocument, cover: Buffer | undefined, wordColors: ReadonlyArray<{ word: string; color: string }> = [], wordByWord = false, themeHit = false, themeName = '', dest = this.cardPathOf(song, wordColors, wordByWord, themeHit, themeName)): Promise<Buffer> {
     if (fs.existsSync(dest)) return fs.readFileSync(dest)
     const input: SongCardInput = {
       title: song.title,
@@ -867,8 +871,15 @@ export class ShareMusicBotService {
       lyrics: lyrics.lines.map(line => line.fullText).filter(text => text && !/^[.…\s]+$/u.test(text)),
       timedLyrics: lyrics.lines
         .filter(line => line.fullText && !/^[.…\s]+$/u.test(line.fullText))
-        .map(line => ({ text: line.fullText, startTime: line.startTime, endTime: line.endTime, translation: line.translation })),
+        .map(line => ({
+          text: line.fullText, startTime: line.startTime, endTime: line.endTime, translation: line.translation,
+          words: Array.isArray(line.words) ? line.words.map(word => ({ text: word.text, startTime: word.startTime, endTime: word.endTime })) : [],
+          wordSegments: (line as any).wordSegments, autoWordSegments: (line as any).autoWordSegments,
+        })),
       wordColors,
+      wordByWord,
+      themeHit,
+      themeName,
       cover,
     }
     const png = await this.cardRenderer(input, { executablePath: this.config.render.browserPath || undefined })
