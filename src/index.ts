@@ -22,7 +22,7 @@ import { deliverMedia } from './delivery/koishi'
 import { describeDeliveryError } from './delivery/diagnose'
 import { inlineLocalMediaForQqAdapter } from './delivery/adapter-source'
 import { probeDurationSeconds, probeBinaryPath } from './render/media'
-import { renderCandidateListCard } from './card'
+import { closeSharedCardBrowser, renderCandidateListCard } from './card'
 import { NeteaseAdminAuth } from './music/netease-auth'
 import { ShareMusicBotService, BUILTIN_STYLES, type BotSessionLike, type ServiceLogger, type StyleOption } from './service'
 import type { JobRecord } from './core/types'
@@ -541,6 +541,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     neteaseAuth.dispose()
     try { await registry.dispose() } catch { /* ignore */ }
     await persistence.flush().catch(() => undefined)
+    await closeSharedCardBrowser().catch(() => undefined)
     store.close()
   })
 }

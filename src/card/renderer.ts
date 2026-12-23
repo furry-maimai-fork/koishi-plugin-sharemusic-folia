@@ -56,6 +56,8 @@ function abortError(): Error {
   return error
 }
 
+const cardAssetCache = new Map<string, { bytes: Buffer; contentType: string }>()
+
 async function serveCardAsset(route: Route, html: string): Promise<void> {
   const request = route.request()
   if (request.method() !== 'GET') {
@@ -98,17 +100,20 @@ async function serveCardAsset(route: Route, html: string): Promise<void> {
     return
   }
   try {
-    const bytes = await readFile(filePath)
-    let contentType = contentTypeFor(filePath)
-    // The original resource set contains a few WebP/JPEG payloads with .png names.
-    // Sniffing preserves those bytes and gives Chromium the truthful image MIME type.
-    if (/\.(?:png|jpe?g|webp|gif|avif)$/i.test(filePath)) {
-      contentType = sniffImageMime(bytes) || contentType
+    let cached = cardAssetCache.get(filePath)
+    if (!cached) {
+      const bytes = await readFile(filePath)
+      let contentType = contentTypeFor(filePath)
+      // The original resource set contains a few WebP/JPEG payloads with .png names.
+      // Sniffing preserves those bytes and gives Chromium the truthful image MIME type.
+      if (/\.(?:png|jpe?g|webp|gif|avif)$/i.test(filePath)) contentType = sniffImageMime(bytes) || contentType
+      cached = { bytes, contentType }
+      if (cardAssetCache.size < 256) cardAssetCache.set(filePath, cached)
     }
     await route.fulfill({
       status: 200,
-      contentType,
-      body: bytes,
+      contentType: cached.contentType,
+      body: cached.bytes,
       headers: { 'cache-control': 'no-store' },
     })
   } catch {
@@ -116,9 +121,54 @@ async function serveCardAsset(route: Route, html: string): Promise<void> {
   }
 }
 
-async function closeQuietly(browser: Browser | undefined, context: BrowserContext | undefined): Promise<void> {
+async function closeQuietly(_browser: Browser | undefined, context: BrowserContext | undefined): Promise<void> {
   if (context) await context.close().catch(() => {})
-  if (browser) await browser.close().catch(() => {})
+}
+
+// Card rendering is latency-sensitive and previously paid a full Chromium cold launch for every
+// card. Keep one warm browser per plugin process; each render still gets a fresh isolated context
+// and its own local-only router. Idle shutdown releases memory after a quiet period.
+const CARD_BROWSER_IDLE_MS = 180_000
+let sharedCardBrowser: { browser: Browser; executablePath: string; idle: NodeJS.Timeout | null } | null = null
+let sharedCardBrowserLaunch: Promise<Browser> | null = null
+let sharedCardBrowserLaunchPath = ''
+
+function armIdleClose(shared: NonNullable<typeof sharedCardBrowser>): void {
+  if (shared.idle) clearTimeout(shared.idle)
+  shared.idle = setTimeout(() => { void closeSharedCardBrowser() }, CARD_BROWSER_IDLE_MS)
+  shared.idle.unref?.()
+}
+
+/** Shared warm Chromium for card screenshots. Returns in ~tens of ms instead of a cold launch. */
+async function acquireSharedCardBrowser(executablePath: string, timeoutMs: number): Promise<Browser> {
+  if (sharedCardBrowser?.browser.isConnected() && sharedCardBrowser.executablePath === executablePath) {
+    armIdleClose(sharedCardBrowser)
+    return sharedCardBrowser.browser
+  }
+  if (sharedCardBrowser) await closeSharedCardBrowser()
+  if (sharedCardBrowserLaunch && sharedCardBrowserLaunchPath === executablePath) return sharedCardBrowserLaunch
+  if (sharedCardBrowserLaunch) await sharedCardBrowserLaunch.catch(() => undefined)
+  sharedCardBrowserLaunchPath = executablePath
+  sharedCardBrowserLaunch = chromium.launch({
+    executablePath, headless: true, timeout: timeoutMs,
+    args: ['--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb'],
+  }).then(browser => {
+    if (!browser.isConnected()) throw new Error('card browser disconnected during warm-up')
+    sharedCardBrowser = { browser, executablePath, idle: null }
+    armIdleClose(sharedCardBrowser)
+    browser.on('disconnected', () => { if (sharedCardBrowser?.browser === browser) sharedCardBrowser = null })
+    return browser
+  }).finally(() => { sharedCardBrowserLaunch = null })
+  return sharedCardBrowserLaunch
+}
+
+/** Close the warm card browser (plugin unload / tests / idle memory release). */
+export async function closeSharedCardBrowser(): Promise<void> {
+  const current = sharedCardBrowser
+  sharedCardBrowser = null
+  if (!current) return
+  if (current.idle) clearTimeout(current.idle)
+  await current.browser.close().catch(() => undefined)
 }
 
 /**
@@ -139,16 +189,11 @@ export async function rasterizeSongCardHtml(html: string, options: RenderSongCar
   let browser: Browser | undefined
   let context: BrowserContext | undefined
   let page: Page | undefined
-  const onAbort = (): void => { void browser?.close().catch(() => {}) }
+  const onAbort = (): void => { void context?.close().catch(() => {}) }
   options.signal?.addEventListener('abort', onAbort, { once: true })
 
   try {
-    browser = await chromium.launch({
-      executablePath,
-      headless: true,
-      timeout: timeoutMs,
-      args: ['--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb'],
-    })
+    browser = await acquireSharedCardBrowser(executablePath, timeoutMs)
     context = await browser.newContext({
       viewport: { width: SONG_CARD_WIDTH + 80, height: 960 },
       deviceScaleFactor,

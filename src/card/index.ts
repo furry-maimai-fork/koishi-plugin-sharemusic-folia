@@ -51,6 +51,7 @@ export {
   SONG_CARD_LAYOUT,
   getSongCardSize,
   rasterizeSongCardHtml,
+  closeSharedCardBrowser,
   readPngSize,
   renderSongCard,
   renderSongCardHtml,

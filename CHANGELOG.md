@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.16 — 2026-12-25
+
+- Card rendering speed: selected-song lyric cards and candidate-list cards now share one warm Chromium process instead of cold-launching a browser per card. Each render still uses its own isolated context and local-only router. Static card assets are read/MIME-sniffed once into a bounded in-memory cache. Warm browser closes automatically after 180s idle or on plugin dispose. Measured serial renders on this machine: first cold render ~5.5s, following warm renders ~3.6–4.0s (about 27–35% faster); existing on-disk cards still return instantly.
+
 ## 0.4.15 — 2026-12-25
 
 - Eliminated Diorama trial black flash: opening sight-line dolly is now 1.5s (not 3.2s) and is automatically cancelled if the active lyric changes; it can no longer chase a distant next corridor through darkness. Trial lead-in is 2.0s, so dolly→settle→lyric hand-off order is visible and continuous. Real mid-song payload frames verified at 0.02/0.5/1.0/1.4/1.8/2.1/3.0/4.5s: no black gap, lyric remains centered and grows smoothly.
