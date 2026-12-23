@@ -7,7 +7,7 @@ import {
   CARD_TEMPLATE_PLAYING,
 } from './assets'
 import { prepareCover, type PreparedCover } from './cover'
-import { hue, musicTheme } from './theme'
+import { hue, themeFromPalette } from './theme'
 import { buildWordColorRangesFromMatchers, prepareWordColorMatchers } from '../theme/wordColoring'
 import { buildCardWordTimings } from './word-segmentation'
 import type { LyricsInput, SongCardInput, SongCardViewModel } from './types'
@@ -423,8 +423,10 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
   const headerMetaLabel = durationText ? '时长' : isInstrumental ? '类型' : lyrics.length ? '歌词' : '状态'
   const headerMetaValue = durationText || (isInstrumental ? '纯音乐' : lyrics.length ? `${lyrics.length} 行` : '点播成功')
 
-  const theme = await musicTheme(cover.buffer)
-  const materialIndex = cover.buffer ? playerMaterialIndex(theme.background) : 10
+  // Fixed plugin palette: do not derive lyric ink / card colors from cover pixels. Keyword colors
+  // come only from our cloud-theme wordColors integration.
+  const theme = themeFromPalette()
+  const materialIndex = 10
   const suffix = String(materialIndex).padStart(2, '0')
   const rawSourceTag = nonEmpty(input.sourceTag) || DEFAULT_ALIASES[source]?.[0] || source || '音乐'
   const platformLabel = musicPlatformName(source)

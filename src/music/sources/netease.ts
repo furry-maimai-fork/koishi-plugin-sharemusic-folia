@@ -5,6 +5,7 @@ import { AudioUnavailableError, CoverUnavailableError, InstrumentalError, MusicE
 import { toHttpUrl, toHttpsUrl } from '../http'
 import { assertLyricallyRenderable } from '../instrumental'
 import { parseLrc } from '../lrc'
+import { parseYrc } from '../yrc'
 import type {
   Artist,
   GetLyricsOptions,
@@ -334,8 +335,15 @@ export async function getLyricsNetease(
   options: GetLyricsOptions,
 ): Promise<LyricDocument> {
   const id = requireNeteaseId(input)
-  const url = neteaseUrl(ctx.neteaseBaseUrl, '/lyric', { id })
-  const rawPayload = await ctx.http.getJson<unknown>(url, { signal: options.signal, timeoutMs: options.timeoutMs })
+  const url = neteaseUrl(ctx.neteaseBaseUrl, '/lyric/new', { id })
+  let rawPayload: unknown
+  try {
+    rawPayload = await ctx.http.getJson<unknown>(url, { signal: options.signal, timeoutMs: options.timeoutMs })
+  } catch (primaryError) {
+    // Older self-hosted implementations only expose /lyric. Keep them working line-by-line.
+    const legacyUrl = neteaseUrl(ctx.neteaseBaseUrl, '/lyric', { id })
+    rawPayload = await ctx.http.getJson<unknown>(legacyUrl, { signal: options.signal, timeoutMs: options.timeoutMs }).catch(() => { throw primaryError })
+  }
   if (!isRecord(rawPayload)) {
     throw new MusicError('bad-response', 'Netease lyric returned an unexpected payload', { source: 'netease', songId: id })
   }
@@ -375,6 +383,24 @@ export async function getLyricsNetease(
     romanization: romanizationText || undefined,
     includeInterludes: options.includeInterludes,
   })
+
+  // `/lyric/new` adds YRC word-level timing. Use its real per-word start/duration when present;
+  // plain LRC's synthesized uniform words must remain line-timed (isWordByWord stays false).
+  const yrcLines = parseYrc(lyricText(payload.yrc))
+  if (yrcLines.length) {
+    document.lines = yrcLines.map(line => {
+      let closest = document.lines[0]
+      for (const base of document.lines) if (Math.abs(base.startTime - line.startTime) < Math.abs((closest?.startTime ?? Infinity) - line.startTime)) closest = base
+      const aligned = closest && Math.abs(closest.startTime - line.startTime) <= 0.35 ? closest : undefined
+      return {
+        words: line.words, startTime: line.startTime, endTime: Math.max(line.endTime, line.startTime + 0.001), fullText: line.fullText,
+        ...(aligned?.translation ? { translation: aligned.translation } : {}),
+        ...(aligned?.romanization ? { romanization: aligned.romanization } : {}),
+      }
+    })
+    document.isWordByWord = true
+    document.format = 'enhanced-lrc'
+  }
 
   const effectiveDuration = durationMs ?? (normalizeDurationMs(document.metadata?.total) || undefined)
   if (durationMs && durationMs > 0) document.durationMs = Math.round(durationMs)

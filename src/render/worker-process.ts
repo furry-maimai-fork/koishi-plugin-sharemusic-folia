@@ -15,7 +15,7 @@ import { probeDurationSeconds, probeBinaryPath } from './media'
 import { encodeRenderedVideo } from './video'
 import { analyzeAudioReactive } from './audio-reactive'
 import { effectiveBackgroundMode, isNebbiaStyle, NEBBIA_BACKDROP_CSS } from './style-background'
-import { chooseTrialWindow } from '../core/selection'
+import { chooseTrialWindow, hasRenderableLyricText } from '../core/selection'
 
 interface WorkerJob {
   id: string
@@ -92,6 +92,28 @@ function resolveChosenTheme(snapshot: ThemeSnapshot | undefined, prefer: Config[
   return getThemeForMode(snapshot, hour >= 7 && hour < 19 ? 'light' : 'dark')
 }
 
+/** Clip exports (trial/custom range) are rendered on a zero-based local timeline. Without this,
+ * Diorama allocates its corridor from intro line 0 and visibly flies across the whole song to the
+ * selected middle line. Shift line/word/background-vocal timestamps by the clip offset instead. */
+function lyricTimelineForClip(lines: any[], offsetSec: number): any[] {
+  if (!(offsetSec > 0)) return lines
+  const shift = (value: any, fallback = 0) => {
+    const n = Number(value)
+    return (Number.isFinite(n) ? n : fallback) - offsetSec
+  }
+  return lines
+    .map(line => ({
+      ...line,
+      startTime: shift(line.startTime), endTime: shift(line.endTime),
+      words: Array.isArray(line.words) ? line.words.map((word: any) => ({ ...word, startTime: shift(word.startTime), endTime: shift(word.endTime) })) : line.words,
+      backgroundVocals: Array.isArray(line.backgroundVocals)
+        ? line.backgroundVocals.map((vocal: any) => ({ ...vocal, startTime: shift(vocal.startTime), endTime: shift(vocal.endTime), words: Array.isArray(vocal.words) ? vocal.words.map((word: any) => ({ ...word, startTime: shift(word.startTime), endTime: shift(word.endTime) })) : vocal.words }))
+        : line.backgroundVocals,
+    }))
+    .filter(line => (Number(line.endTime) > 0 && hasRenderableLyricText(line))
+      || (line.backgroundVocals ?? []).some((vocal: any) => Number(vocal.endTime) > 0 && hasRenderableLyricText(vocal)))
+}
+
 async function runJob(message: WorkerRunMessage): Promise<void> {
   const { id, job, config, paths } = message
   const controller = new AbortController()
@@ -150,6 +172,7 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
           ? { startSec: savedTrialStart } : chooseTrialWindow(lyrics.lines as any, durationSec, renderDurationSec))
       : { startSec: 0 }
     const renderStartSec = isRange ? rangeStart : trialWindow.startSec
+    const localLines = lyricTimelineForClip(lyrics.lines, isClip ? renderStartSec : 0)
     const renderBackground = effectiveBackgroundMode(config.render.background, payload.styleMode)
     let coverUrl: string | null = null
     try { coverUrl = await downloadCoverDataUrl(music, song, controller.signal, config.music.timeoutMs) }
@@ -170,18 +193,18 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
     })
     progress(4, 'configuring_visualizer')
     await renderer.configure({
-      lines: lyrics.lines,
+      lines: localLines,
       visualizerMode: payload.styleMode,
       theme,
       songMeta: { title: song.title, artist: Array.isArray(song.artists) ? song.artists.map((a: any) => a.name ?? a).join(' / ') : String(song.artist ?? ''), duration: durationSec },
       coverUrl,
-      startSec: renderStartSec,
+      startSec: 0,
       backgroundMode: renderBackground,
       transparent: renderBackground === 'none',
     })
     if (isNebbiaStyle(payload.styleMode)) await renderer.setBackdropCss(NEBBIA_BACKDROP_CSS)
     // Give async Pixi text/scene compilation a real-time warm-up before frame 0.
-    await renderer.settleAt(renderStartSec, 4500)
+    await renderer.settleAt(0, 4500)
     // The desktop player gets Diorama's cinematic push-in from a previous corridor. An offline
     // render begins fresh, so arm the equivalent opening flight only after warm-up and before frame 0.
     if (payload.styleMode === 'diorama') await renderer.armOpeningFlight()
@@ -216,7 +239,7 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       maxVideoBitrateKbps,
       audioFrame: frame => reactive.frame(frame),
       trimToDuration: isClip,
-      startSec: renderStartSec,
+      startSec: 0,
       signal: controller.signal,
       onProgress: (info) => {
         if (info.percent === lastReported && info.stage === 'rendering') return

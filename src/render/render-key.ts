@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import type { Config } from '../config'
 
-export const RENDER_PIPELINE_VERSION = 'folia-0.8.3-offline-v6-animated-previews-ranges'
+export const RENDER_PIPELINE_VERSION = 'folia-0.8.3-offline-v7-word-yrc-camera-covercard'
 
 export function renderKeyFor(payload: Record<string, any>, config: Config): string {
   const song = payload.song ?? {}

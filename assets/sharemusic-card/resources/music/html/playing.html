@@ -14,20 +14,12 @@
 {{block 'content'}}
 <article class="player-body{{hasLyrics ? '' : ' player-body-no-lyrics'}}">
   <section class="player-record player-hero-card" aria-label="歌曲信息">
-    <div class="record-stage" aria-label="唱片与歌曲封面">
-      <img class="player-frame" src="{{pluResPath}}{{material.frame}}" alt="" aria-hidden="true">
-      {{if material.iridescence}}<img class="player-iridescence" src="{{pluResPath}}{{material.iridescence}}" alt="" aria-hidden="true">{{/if}}
-      {{if material.sheen}}<img class="player-sheen" src="{{pluResPath}}{{material.sheen}}" alt="" aria-hidden="true">{{/if}}
-      {{if material.hubRing}}<img class="player-hub-ring" src="{{pluResPath}}{{material.hubRing}}" alt="" aria-hidden="true">{{/if}}
-      <img class="player-sleeve" src="{{pluResPath}}{{material.sleeve}}" alt="" aria-hidden="true">
-      <span class="player-source {{sourceTagClass || ''}}" aria-hidden="true"><span class="player-source-text">{{sourceTag || subtitle}}</span></span>
-      <div class="player-cover">
-        {{if cover}}
-        <img src="{{cover}}" alt="{{song.title}}封面">
-        {{else}}
-        <img src="{{pluResPath}}image/player/upic_00.png" alt="暂无封面">
-        {{/if}}
-      </div>
+    <div class="record-stage cover-hero" aria-label="歌曲封面">
+      {{if cover}}
+      <img class="cover-hero-image" src="{{cover}}" alt="{{song.title}}封面">
+      {{else}}
+      <img class="cover-hero-image" src="{{pluResPath}}image/player/upic_00.png" alt="暂无封面">
+      {{/if}}
     </div>
     <div class="player-song {{song.compactMeta ? 'meta-compact' : ''}}{{song.duration ? '' : ' no-duration'}}">
       <h2 class="player-title {{song.titleSizeClass || ''}}">{{song.title}}</h2>

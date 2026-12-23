@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.11 — 2026-12-25
+
+- Card redesign: removed cover-pixel-derived `musicTheme` coloring and all optical-disc/sheen/frame assets. The lyric card now uses the fixed plugin/cloud palette only and draws one large full square cover image (object-fit cover).
+- Real word-by-word lyrics: NetEase lyrics now read `/lyric/new` (falls back to `/lyric`), parse `yrc` word start/duration milliseconds, align translations, and mark `isWordByWord=true`. Chinese/English text is segmented with upstream-style Intl.Segmenter and displays each word's actual millisecond duration; LRC-only songs stay line-timed.
+- Fixed mid-song Diorama trial/range: clip lyrics are shifted to a zero-based local timeline and synthetic interlude dots are removed before configure. The first frame now starts on the selected upcoming lyric with a real push-in toward it, rather than allocating intro line 0 and flying across the whole song.
+- Pipeline cache version bumped to v7 so old non-YRC/non-cover-only output is not reused.
+
 ## 0.4.10 — 2026-12-25
 
 - Diorama offline opening flight: the desktop gets its cinematic push-in from an outgoing corridor on song switch, while every offline render starts with no previous corridor and skipped that flight. After warm-up the worker now arms an export-only opening flight; CameraRig starts farther back on the incoming corridor and runs the upstream 3.2s eased arc/bank/look sweep into the live first-line pose. Real frame samples at 0.02s, 0.5s, 1.2s, 2s and 3s confirm progressive zoom/reframing before settling.
