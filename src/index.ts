@@ -16,7 +16,7 @@ import { createModRegistry, type ModRegistry, type ModRecord } from './mods'
 import { WorkerPoolExecutor } from './render/worker-executor'
 import { ContentAddressedExecutor } from './render/cached-executor'
 import { FoliaSingleFramePreviewRenderer } from './render/preview-renderer'
-import { ModAnimatedPreviewCache } from './render/animated-preview'
+import { ModSamplePreviewCache } from './render/sample-preview'
 import { transcodeForQq } from './render/transcode'
 import { deliverMedia } from './delivery/koishi'
 import { describeDeliveryError } from './delivery/diagnose'
@@ -159,9 +159,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     getMods: () => modSources(registry.getSnapshot().records),
     onWarning: (message) => logger.debug(message),
   })
-  const animatedPreviews = new ModAnimatedPreviewCache(config, paths, registry, message => logger.info(message))
-  // Builtin GIFs are bundled. Only local mods without a current digest cache are rendered, at most once per digest.
-  void animatedPreviews.warmUp().catch(error => logger.warn('模组动态预览预热失败：%s', error instanceof Error ? error.message : String(error)))
+  const samplePreviews = new ModSamplePreviewCache(config, paths, registry, message => logger.info(message))
+  // Builtin example frames are bundled PNGs. A local mod renders its fixed demo frame only on the
+  // first startup for that version/content digest; later startups and real song previews read cache.
+  void samplePreviews.warmUp().catch(error => logger.warn('模组示例预览预热失败：%s', error instanceof Error ? error.message : String(error)))
   const executor = new WorkerPoolExecutor({
     config,
     paths,
@@ -392,7 +393,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     debug: message => logger.debug(message),
   }
   const service = new ShareMusicBotService({
-    store, config, paths, music, themeLookup, previewRenderer, animatedPreviews,
+    store, config, paths, music, themeLookup, previewRenderer, samplePreviews,
     candidateCardRenderer: (entries, options) => renderCandidateListCard({
       songs: entries,
       keyword: options?.keyword,

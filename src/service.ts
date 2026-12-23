@@ -33,7 +33,7 @@ import {
   TooManyPendingError,
 } from './core/store'
 import type { FlowRecord, JobRecord, SubmitJobResult } from './core/types'
-import type { AnimatedPreviewProvider } from './render/animated-preview'
+import type { SamplePreviewProvider } from './render/sample-preview'
 import {
   buildCommandInput,
   buildSelectionText,
@@ -41,7 +41,6 @@ import {
   formatNoActiveJobText,
   formatProgressText,
   toPngDataUri,
-  toGifDataUri,
 } from './ui/markdown'
 import { BUILTIN_STYLES as FOLIA_BUILTIN_STYLES } from './render/builtin-styles'
 import { afterImmediateConfirmation, capturePassiveReply } from './delivery/passive'
@@ -109,8 +108,8 @@ export interface BotServiceDeps {
   getStyles?: () => StyleOption[]
   getModSources?: () => Record<string, string>
   getModFingerprint?: () => Record<string, string>
-  /** Bundled/cached real animated GIF previews (builtin assets + digest-keyed mod cache). */
-  animatedPreviews?: AnimatedPreviewProvider
+  /** Bundled/cached real Folia demo frames (fixed text with translation + harmony). */
+  samplePreviews?: SamplePreviewProvider
   wakeScheduler?: () => void
   onJobCreated?: (job: JobRecord) => void
   logger?: ServiceLogger
@@ -252,10 +251,10 @@ export class ShareMusicBotService {
     return userKeyOf({ platform: session.platform ?? 'qq', selfId: session.selfId, userId: session.userId ?? 'unknown' })
   }
 
-  private async sendMarkdown(session: BotSessionLike, content: string, images: Array<{ png?: Uint8Array | Buffer; gif?: Uint8Array | Buffer; alt: string }>): Promise<string | undefined> {
+  private async sendMarkdown(session: BotSessionLike, content: string, images: Array<{ png: Uint8Array | Buffer; alt: string }>): Promise<string | undefined> {
     const children: h[] = [h.text(`${content.trimEnd()}\n\n`)]
     for (const image of images) {
-      children.push(h.image(image.gif ? toGifDataUri(image.gif) : toPngDataUri(image.png!), { alt: image.alt }))
+      children.push(h.image(toPngDataUri(image.png), { alt: image.alt }))
       children.push(h.text('\n\n'))
     }
     return sentMessageId(await session.send(h('markdown', {}, ...children)))
@@ -609,7 +608,7 @@ export class ShareMusicBotService {
     try {
       const song = flow.payload.song as Song
       const lyrics = flow.payload.lyrics as LyricDocument
-      const animated = await this.deps.animatedPreviews?.previewFor(style)
+      const sample = await this.deps.samplePreviews?.samplePreviewFor(style)
       let previewTime: ReturnType<typeof choosePreviewTime> | null = null
       // Even when the confirmation panel shows a bundled/cached animation, the eventual full/trial
       // render still needs the real song theme snapshot (omitting it caused JOB_MISSING_THEME_SNAPSHOT).
@@ -617,8 +616,8 @@ export class ShareMusicBotService {
       const snapshot: ThemeSnapshot = this.config.theme.keywordColoring ? themeResult.snapshot : stripKeywordColors(themeResult.snapshot)
       let previewPath: string
       let previewPng: Buffer | null = null
-      if (animated) {
-        previewPath = animated.path
+      if (sample) {
+        previewPath = sample.path
       } else {
         previewTime = choosePreviewTime(lyrics.lines, this.random)
         const chosenTheme = getThemeForMode(snapshot, previewBranch(this.config.theme.preferMode, this.now(), this.config.limits.timezone))
@@ -638,8 +637,8 @@ export class ShareMusicBotService {
           themeStatus: themeResult.status,
           themeReason: themeResult.reason,
           previewPath,
-          previewAnimated: Boolean(animated),
-          previewGifPath: animated?.path ?? null,
+          previewSample: Boolean(sample),
+          previewSamplePath: sample?.path ?? null,
           previewTimeSec: previewTime?.timeSec ?? null,
           previewLineIndex: previewTime?.lineIndex ?? null,
           previewLineText: previewTime?.lineText ?? null,
@@ -658,8 +657,8 @@ export class ShareMusicBotService {
         `> ${escapeMarkdownCell(artistTextOf(song))} · ${hh} · ${escapeMarkdownCell(style.label)}`,
         `请选择操作 ${trialBtn} ${confirmBtn} ${rangeBtn} ${backBtn}`,
       ].join('\n\n')
-      const sent = await this.sendMarkdown(session, content, animated
-        ? [{ gif: animated.gif, alt: `${style.label} Folia 动态预览` }]
+      const sent = await this.sendMarkdown(session, content, sample
+        ? [{ png: sample.png, alt: `${style.label} Folia 示例预览（主歌词 / 翻译 / 和声）` }]
         : [{ png: previewPng!, alt: 'Folia 真实单帧预览' }])
       if (sent) this.store.setFlowCard(flow.id, sent, this.now())
     } catch (error) {

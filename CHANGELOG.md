@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.5 — 2026-12-24
+
+- Replaced GIF previews with one static rich example PNG per style. All19 builtin sample frames are bundled under `assets/previews/*.png` (960×540); all4 mods were deleted from old GIF cache and rendered once into digest-keyed `artifacts/previews/modules/*.png`. Mod startup reads cached sample thereafter; real song lyrics are never used for preview again.
+- Sample text is fixed and self-written: main lyric `夜色落在窗台 晚风轻轻唱`, English translation, visible `♪（和声）让星光为我引路` line, plus structured `translation` and `backgroundVocals` fields. Nebbia retains dedicated pale fog backdrop.
+
 ## 0.4.4 — 2026-12-24
 
 - Animated previews re-rendered in full from t=0 through4s (200 frames, 50fps, exact20ms frame spacing) for all19 builtin styles and all4 local mod styles. Mod cache names include a new versioned digest, old GIF caches were deleted and rebuilt.
