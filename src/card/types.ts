@@ -27,6 +27,8 @@ export interface SongCardInput {
   sourceTag?: string
   /** Plain lyric lines or a plain/LRC string. Timed LRC tags are stripped as in upstream ShareMusic. */
   lyrics?: LyricsInput
+  /** Folia cloud theme wordColors for the active light/dark branch; only keyword hits are colored. */
+  wordColors?: ReadonlyArray<{ word: string; color: string }>
   /** Original song.meta.lyrics fallback. */
   meta?: { lyrics?: LyricsInput }
 }
@@ -82,6 +84,8 @@ export interface SongCardViewModel {
     compactMeta: boolean
   }
   lyrics: string[]
+  /** Escaped lyric lines with safe cloud keyword `<span>` ranges (keys are plain lyric lines). */
+  lyricLineHtml: Record<string, string>
   lyricStanzas: string[][]
   lyricColumns: Array<Array<string[]>>
   lyricMode: 'none' | 'short' | 'instrumental' | 'single' | 'full' | 'dense'

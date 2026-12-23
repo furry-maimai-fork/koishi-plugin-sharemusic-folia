@@ -10,6 +10,7 @@ import type { MusicClient, LyricDocument, Song } from './music'
 import { InstrumentalError, MusicError, TrialOnlyError } from './music'
 import type { ThemeLookup, ThemeSnapshot, ThemeBranch } from './theme'
 import { getThemeForMode } from './theme'
+import { createDefaultThemeSnapshot } from './theme/defaults'
 import {
   backCommand,
   confirmCommand,
@@ -560,8 +561,16 @@ export class ShareMusicBotService {
         const error = new InstrumentalError('no-timed-lyrics', 'no renderable timed lyric lines', { source: song.source, songId: song.id })
         throw error
       }
+      // Resolve the cloud snapshot before the lyric-record card is drawn. Only cloud-cache
+      // keyword hits are marked, using the active light/dark branch's own wordColors.
+      const themeResult = await this.themeLookup.lookup({ title: song.title, artist: artistTextOf(song).replace(/ \/ /g, '、'), lyricText: lyrics.lines.map(line => line.fullText).join('\n') })
+      const snapshot: ThemeSnapshot = this.config.theme.keywordColoring ? themeResult.snapshot : stripKeywordColors(themeResult.snapshot)
+      const chosenTheme = getThemeForMode(snapshot, previewBranch(this.config.theme.preferMode, this.now(), this.config.limits.timezone))
+      const lyricWordColors = themeResult.status === 'hit' && snapshot.source === 'cloud' && this.config.theme.keywordColoring
+        ? (chosenTheme.wordColors ?? []).filter(entry => entry && typeof entry.word === 'string' && typeof entry.color === 'string')
+        : []
       const cover = await this.fetchCover(song)
-      const cardPng = await this.makeOrLoadCard(song, lyrics, cover)
+      const cardPng = await this.makeOrLoadCard(song, lyrics, cover, lyricWordColors)
       const styles = this.styles()
       if (!styles.length) throw new Error('没有可用的 Folia 歌词样式')
       const latest = this.store.getFlow(flow.id)
@@ -575,6 +584,8 @@ export class ShareMusicBotService {
         payloadPatch: {
           song, lyrics, coverSaved: Boolean(cover), cardPath: this.cardPathOf(song), styles, stylePage: 1,
           lastStyleOption: null, durationMs: song.durationMs, pending: null,
+          themeSnapshot: snapshot, themeStatus: themeResult.status, themeReason: themeResult.reason,
+          cardWordColors: lyricWordColors,
         },
         now: this.now(),
         ttlMs: this.config.qq.cardTtlMs,
@@ -608,12 +619,13 @@ export class ShareMusicBotService {
     try {
       const song = flow.payload.song as Song
       const lyrics = flow.payload.lyrics as LyricDocument
+      const snapshot = (flow.payload.themeSnapshot as ThemeSnapshot | undefined)
+        ?? stripKeywordColors(createDefaultThemeSnapshot({ songTitle: song.title, songArtist: artistTextOf(song) }))
+      const themeStatus = String(flow.payload.themeStatus ?? 'default')
+      const themeReason = flow.payload.themeReason == null ? null : String(flow.payload.themeReason)
       const sample = await this.deps.samplePreviews?.samplePreviewFor(style)
       let previewTime: ReturnType<typeof choosePreviewTime> | null = null
-      // Even when the confirmation panel shows a bundled/cached animation, the eventual full/trial
-      // render still needs the real song theme snapshot (omitting it caused JOB_MISSING_THEME_SNAPSHOT).
-      const themeResult = await this.themeLookup.lookup({ title: song.title, artist: artistTextOf(song).replace(/ \/ /g, '、'), lyricText: lyrics.lines.map(line => line.fullText).join('\n') })
-      const snapshot: ThemeSnapshot = this.config.theme.keywordColoring ? themeResult.snapshot : stripKeywordColors(themeResult.snapshot)
+      // Theme snapshot was resolved before the lyric-record card; reuse it for the actual render.
       let previewPath: string
       let previewPng: Buffer | null = null
       if (sample) {
@@ -634,8 +646,8 @@ export class ShareMusicBotService {
         nextStage: 'preview',
         payloadPatch: {
           themeSnapshot: snapshot,
-          themeStatus: themeResult.status,
-          themeReason: themeResult.reason,
+          themeStatus,
+          themeReason,
           previewPath,
           previewSample: Boolean(sample),
           previewSamplePath: sample?.path ?? null,
@@ -818,8 +830,8 @@ export class ShareMusicBotService {
     return output
   }
 
-  private cardPathOf(song: Song): string {
-    const key = createHash('sha256').update(`${song.source}\n${song.id}\n${song.title}\n${artistTextOf(song)}`).digest('hex').slice(0, 24)
+  private cardPathOf(song: Song, wordColors: ReadonlyArray<{ word: string; color: string }> = []): string {
+    const key = createHash('sha256').update(`${song.source}\n${song.id}\n${song.title}\n${artistTextOf(song)}\n${JSON.stringify(wordColors)}`).digest('hex').slice(0, 24)
     return path.join(this.paths.cardsDir, `${key}.png`)
   }
 
@@ -843,8 +855,8 @@ export class ShareMusicBotService {
     }
   }
 
-  private async makeOrLoadCard(song: Song, lyrics: LyricDocument, cover: Buffer | undefined): Promise<Buffer> {
-    const dest = this.cardPathOf(song)
+  private async makeOrLoadCard(song: Song, lyrics: LyricDocument, cover: Buffer | undefined, wordColors: ReadonlyArray<{ word: string; color: string }> = []): Promise<Buffer> {
+    const dest = this.cardPathOf(song, wordColors)
     if (fs.existsSync(dest)) return fs.readFileSync(dest)
     const input: SongCardInput = {
       title: song.title,
@@ -853,6 +865,7 @@ export class ShareMusicBotService {
       duration: Math.round(song.durationMs / 1000),
       source: song.source,
       lyrics: lyrics.lines.map(line => line.fullText).filter(text => text && !/^[.…\s]+$/u.test(text)),
+      wordColors,
       cover,
     }
     const png = await this.cardRenderer(input, { executablePath: this.config.render.browserPath || undefined })

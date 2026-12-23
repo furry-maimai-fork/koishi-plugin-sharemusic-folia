@@ -728,6 +728,7 @@
   gap: 7px;
 }
 
+.lyric-keyword-color { font-weight: 700; filter: saturate(1.18) brightness(1.12); }
 .lyric-line {
   font-family: var(--font-body);
   font-weight: 500;

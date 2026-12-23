@@ -8,11 +8,41 @@ import {
 } from './assets'
 import { prepareCover, type PreparedCover } from './cover'
 import { hue, musicTheme } from './theme'
+import { buildWordColorRangesFromMatchers, prepareWordColorMatchers } from '../theme/wordColoring'
 import type { LyricsInput, SongCardInput, SongCardViewModel } from './types'
 
 const MAX_COVER_BYTES = 6 * 1024 * 1024
 const INSTRUMENTAL_RE = /^(?:此歌曲为)?(?:没有填词的)?纯音乐(?:[，,、\s]*(?:请(?:您)?欣赏|无歌词|敬请欣赏|暂无歌词))?[!！。.\s]*$|^(?:pure\s*music|instrumental)(?:[,\s]*(?:please\s*enjoy|no\s*lyrics))?[!.。\s]*$/i
 const NO_LYRICS_RE = /^(?:该歌曲)?(?:暂无|没有|无)歌词[!！。.\s]*$|^no\s*lyrics(?:\s*available)?[!.。\s]*$/i
+
+function escapeLyricHtml(text: string): string {
+  return text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!))
+}
+
+function safeKeywordColor(color: string): string | null {
+  const value = color.trim()
+  return /^#[0-9a-f]{3,8}$/i.test(value) || /^(?:rgb|rgba|hsl|hsla)\([\d\s.,%\/+-]+\)$/i.test(value) ? value : null
+}
+
+/** Paint only cloud-provided keyword ranges; all other characters stay escaped plain text. */
+export function renderColoredLyricLines(lyrics: readonly string[], wordColors: SongCardInput['wordColors']): Record<string, string> {
+  const matchers = prepareWordColorMatchers(wordColors as any, true)
+  return Object.fromEntries(lyrics.map(line => {
+    const ranges = buildWordColorRangesFromMatchers(line, matchers)
+    if (!ranges.length) return [line, escapeLyricHtml(line)]
+    let html = ''
+    let cursor = 0
+    for (const range of ranges) {
+      if (range.startOffset < cursor) continue
+      html += escapeLyricHtml(line.slice(cursor, range.startOffset))
+      const safe = safeKeywordColor(range.color)
+      const segment = escapeLyricHtml(line.slice(range.startOffset, range.endOffset))
+      html += safe ? `<span class="lyric-keyword-color" style="color:${safe};text-shadow:0 0 12px ${safe}66">${segment}</span>` : segment
+      cursor = range.endOffset
+    }
+    return [line, html + escapeLyricHtml(line.slice(cursor))]
+  }))
+}
 
 const PLATFORM_ICONS = new Map<string, string>([
   ['qq', 'image/platform/qq.svg'],
@@ -40,7 +70,7 @@ const PLATFORM_NAMES = new Map<string, string>([
 
 const DEFAULT_ALIASES: Readonly<Record<string, readonly string[]>> = {
   qq: ['qq', 'QQ'],
-  netease: ['netease', '本机音乐服务', '本机音乐服务'],
+  netease: ['本地音乐', 'netease', '本机音乐服务'],
   kugou: ['kugou', '酷狗'],
   kugou_concept: ['kugou_concept', '酷狗概念版', '概念版'],
   kuwo: ['kuwo', '酷我'],
@@ -417,6 +447,7 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
       hubRing: 'image/player/img_end.png',
     },
     lyrics,
+    lyricLineHtml: renderColoredLyricLines(lyrics, input.wordColors),
     lyricStanzas,
     lyricColumns,
     lyricMode,

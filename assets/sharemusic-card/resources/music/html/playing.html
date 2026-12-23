@@ -87,7 +87,7 @@
           {{each col stanza}}
           <div class="lyric-stanza">
             {{each stanza line idx}}
-            <p class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}">{{line}}</p>
+            <p class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}">{{@ lyricLineHtml[line]}}</p>
             {{/each}}
           </div>
           {{/each}}
@@ -99,7 +99,7 @@
         {{each lyricStanzas stanza}}
         <div class="lyric-stanza">
           {{each stanza line idx}}
-          <p class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}">{{line}}</p>
+          <p class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}">{{@ lyricLineHtml[line]}}</p>
           {{/each}}
         </div>
         {{/each}}

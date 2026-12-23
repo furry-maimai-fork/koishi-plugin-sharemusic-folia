@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.6 — 2026-12-24
+
+- Lyric record card keyword coloring: cloud theme lookup now happens before the selected-song glass card is rendered. Only a real cloud hit with `theme.keywordColoring=true` applies that branch's `wordColors` to matching lyric ranges. Card cache key includes the color list; no-hit/disabled cards remain plain. Text and CSS colors are escaped/validated. Also changed the card cassette sourceTag from `netease` to neutral `本地音乐`.
+
 ## 0.4.5 — 2026-12-24
 
 - Replaced GIF previews with one static rich example PNG per style. All19 builtin sample frames are bundled under `assets/previews/*.png` (960×540); all4 mods were deleted from old GIF cache and rendered once into digest-keyed `artifacts/previews/modules/*.png`. Mod startup reads cached sample thereafter; real song lyrics are never used for preview again.
