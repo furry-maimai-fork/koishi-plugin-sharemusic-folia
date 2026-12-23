@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.15 — 2026-12-25
+
+- Eliminated Diorama trial black flash: opening sight-line dolly is now 1.5s (not 3.2s) and is automatically cancelled if the active lyric changes; it can no longer chase a distant next corridor through darkness. Trial lead-in is 2.0s, so dolly→settle→lyric hand-off order is visible and continuous. Real mid-song payload frames verified at 0.02/0.5/1.0/1.4/1.8/2.1/3.0/4.5s: no black gap, lyric remains centered and grows smoothly.
+- Word-by-word timing card final layout: each segmented word is centered above its own raw millisecond number directly below it; removed `ms` suffix and removed separate bottom timing line entirely. Translation renders after the timed word grid.
+- Pipeline version v9 invalidates earlier cached outputs.
+
 ## 0.4.14 — 2026-12-25
 
 - Fixed word timing layout again: removed the forgotten `ms` suffix entirely. The lyric itself is rendered as centered word columns, each with only its raw millisecond number directly underneath that word; translation now comes after the complete timed word grid, not before the numbers. No duplicate word row and no bottom duration line remain.

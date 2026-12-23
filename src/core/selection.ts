@@ -88,7 +88,9 @@ export function chooseTrialWindow(
 ): TrialWindowChoice {
   const duration = Math.max(0, Number(durationSec) || 0)
   const clip = Math.min(Math.max(0.5, Number(clipSeconds) || 5), duration || Number(clipSeconds) || 5)
-  const lead = Math.min(1.35, clip * 0.28)
+  // Leave enough lead-in for the short offline dolly (1.5s) to finish before the actual line
+  // change; the rest of the clip shows the hand-off and the next lyric.
+  const lead = Math.min(2.0, clip * 0.4)
   const candidates: Array<TrialWindowChoice & { score: number }> = []
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
