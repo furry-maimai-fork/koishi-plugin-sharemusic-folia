@@ -1,0 +1,223 @@
+/** Child-process entry: downloads one song and drives real Folia frames through FFmpeg without loading Koishi. */
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import type { Config, RuntimePaths } from '../config'
+import { createMusicClient } from '../music'
+import { readStoredNeteaseCookie } from '../music/netease-auth'
+import { getThemeForMode, type ThemeSnapshot } from '../theme'
+import { calculateBitrateBudget } from '../delivery/bitrate'
+import { QQ_FILE_HARD_LIMIT_BYTES } from '../delivery/plan'
+import { FoliaBrowserRenderer, FoliaRenderError } from './folia-browser'
+import { probeDurationSeconds, probeBinaryPath } from './media'
+import { encodeRenderedVideo } from './video'
+import { analyzeAudioReactive } from './audio-reactive'
+
+interface WorkerJob {
+  id: string
+  payload: Record<string, any>
+}
+
+interface WorkerRunMessage {
+  type: 'run'
+  id: number
+  job: WorkerJob
+  config: Config
+  paths: RuntimePaths
+}
+
+interface WorkerCancelMessage { type: 'cancel'; id: number }
+interface WorkerShutdownMessage { type: 'shutdown' }
+type ParentMessage = WorkerRunMessage | WorkerCancelMessage | WorkerShutdownMessage
+
+let active: { id: number; controller: AbortController } | null = null
+let shuttingDown = false
+
+function send(message: Record<string, unknown>): void {
+  process.send?.(message)
+}
+
+function cleanErrorMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  return text.replace(/(https?:\/\/[^\s?]+)\?[^\s]*/g, '$1?…').slice(0, 600)
+}
+
+function retryableError(error: unknown): boolean {
+  const message = cleanErrorMessage(error)
+  return /ETIMEDOUT|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|target closed|Target page, context or browser has been closed|timeout|timed out/i.test(message)
+}
+
+async function downloadAudio(url: string, destination: string, signal: AbortSignal): Promise<void> {
+  const response = await fetch(url, { signal, redirect: 'follow', headers: { accept: 'audio/*,*/*;q=0.8' } })
+  if (!response.ok || !response.body) throw new Error(`AUDIO_DOWNLOAD_FAILED: HTTP ${response.status}`)
+  fs.mkdirSync(path.dirname(destination), { recursive: true })
+  await pipeline(Readable.fromWeb(response.body as any), fs.createWriteStream(destination), { signal })
+}
+
+function resolveChosenTheme(snapshot: ThemeSnapshot | undefined, prefer: Config['theme']['preferMode'], timezone: string) {
+  if (!snapshot) throw new Error('JOB_MISSING_THEME_SNAPSHOT')
+  if (prefer === 'light' || prefer === 'dark') return getThemeForMode(snapshot, prefer)
+  // 'auto': dark for local evening/night, light for daytime, using the configured business timezone.
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
+  return getThemeForMode(snapshot, hour >= 7 && hour < 19 ? 'light' : 'dark')
+}
+
+async function runJob(message: WorkerRunMessage): Promise<void> {
+  const { id, job, config, paths } = message
+  const controller = new AbortController()
+  active = { id, controller }
+  const payload = job.payload
+  const song = payload.song
+  const lyrics = payload.lyrics
+  const audioPath = path.join(paths.tempDir, `audio-${job.id}.bin`)
+  const outputPath = path.join(paths.artifactsDir, `${job.id}.mp4`)
+  let renderer: FoliaBrowserRenderer | undefined
+  const progress = (percent: number, stage: string, extra?: Record<string, unknown>) => {
+    send({ type: 'progress', id, percent: Math.max(0, Math.min(100, percent)), stage, ...extra })
+  }
+  try {
+    if (!song || !lyrics?.lines?.length) throw new Error('JOB_MISSING_SONG_OR_LYRICS')
+    const music = createMusicClient({
+      fetch,
+      timeoutMs: config.music.timeoutMs,
+      maxRetries: config.music.maxRetries,
+      retryDelayMs: config.music.retryDelayMs,
+      getNeteaseCookie: () => readStoredNeteaseCookie(path.join(paths.dataDir, 'auth', 'netease.json')),
+      neteaseBaseUrl: config.music.ncmBaseUrl,
+    })
+    progress(1, 'resolving_audio')
+    const audio = await music.resolveAudio(song, { signal: controller.signal, timeoutMs: config.music.timeoutMs })
+    if (!audio?.url) throw new Error('AUDIO_UNAVAILABLE')
+    await downloadAudio(audio.url, audioPath, controller.signal)
+    progress(3, 'probing_audio')
+    let durationSec: number
+    let durationVerified = false
+    try {
+      durationSec = await probeDurationSeconds(audioPath, probeBinaryPath(config.render.ffmpegPath || 'ffmpeg'), controller.signal)
+      durationVerified = true
+    } catch (error) {
+      const fallback = Number(song.durationMs) / 1000
+      if (Number.isFinite(fallback) && fallback > 0) durationSec = fallback
+      else throw error
+    }
+    if (!Number.isFinite(durationSec) || durationSec <= 0) throw new Error('INVALID_AUDIO_DURATION')
+    const expectedMs = Number(song.durationMs)
+    if (durationVerified && Number.isFinite(expectedMs) && expectedMs > 0
+      && durationSec * 1000 + Math.max(3000, expectedMs * 0.05) < expectedMs) {
+      throw new Error(`TRIAL_OR_TRUNCATED_AUDIO: 下载音频仅 ${durationSec.toFixed(1)} 秒，歌曲完整时长约 ${(expectedMs / 1000).toFixed(1)} 秒；已拒绝渲染试听片段，任务会退次`)
+    }
+    // Free test render: only the first five seconds of the real song/style, no quota reservation involved.
+    const trialSeconds = Math.max(0, Number(payload.trialSeconds) || 0)
+    const renderDurationSec = trialSeconds > 0 ? Math.min(durationSec, trialSeconds) : durationSec
+    const isTrial = trialSeconds > 0
+
+    const theme = resolveChosenTheme(payload.themeSnapshot, config.theme.preferMode, config.limits.timezone)
+    const modSources = payload.modSources && typeof payload.modSources === 'object' ? payload.modSources as Record<string, string> : {}
+    renderer = new FoliaBrowserRenderer({
+      runtimeDir: paths.runtimeDir,
+      mods: modSources,
+      browserPath: config.render.browserPath || undefined,
+      width: config.render.width,
+      height: config.render.height,
+      defaultBackgroundMode: config.render.background === 'transparent' ? 'none' : 'theme',
+      backend: config.render.backend,
+      opaqueBackdrop: config.render.background === 'transparent',
+      defaultPreviewWarmupMs: 250,
+    })
+    progress(4, 'configuring_visualizer')
+    await renderer.configure({
+      lines: lyrics.lines,
+      visualizerMode: payload.styleMode,
+      theme,
+      songMeta: { title: song.title, artist: Array.isArray(song.artists) ? song.artists.map((a: any) => a.name ?? a).join(' / ') : String(song.artist ?? ''), duration: durationSec },
+      startSec: 0,
+      backgroundMode: config.render.background === 'transparent' ? 'none' : 'theme',
+      transparent: config.render.background === 'transparent',
+    })
+    // Give async Pixi text/scene compilation a real-time warm-up before frame 0.
+    await renderer.settleAt(0, 4500)
+
+    const audioBitrateBps = config.render.audioBitrateKbps * 1000
+    const totalVideoFrames = Math.max(1, Math.ceil(renderDurationSec * config.render.fps))
+    progress(4, 'analyzing_audio')
+    const reactive = await analyzeAudioReactive(audioPath, {
+      fps: config.render.fps, frameCount: totalVideoFrames, ffmpegPath: config.render.ffmpegPath || 'ffmpeg', signal: controller.signal,
+      ...(isTrial ? { maxSeconds: renderDurationSec } : {}),
+    })
+    progress(4, 'configuring_visualizer')
+    let budget = calculateBitrateBudget({ durationSeconds: renderDurationSec, maxBytes: QQ_FILE_HARD_LIMIT_BYTES, audioBitrateBps, minVideoBitrateBps: 64_000 })
+    if (!budget.feasible) {
+      budget = calculateBitrateBudget({ durationSeconds: renderDurationSec, maxBytes: QQ_FILE_HARD_LIMIT_BYTES, audioBitrateBps: Math.min(audioBitrateBps, 64_000), minVideoBitrateBps: 32_000 })
+    }
+    if (!budget.feasible) throw new Error('FILE_SIZE_BUDGET_INFEASIBLE')
+    const maxVideoBitrateKbps = Math.max(1, Math.floor(budget.videoBitrateBps / 1000))
+    let lastReported = 0
+    const encoded = await encodeRenderedVideo({
+      source: renderer,
+      audioPath,
+      durationSec: renderDurationSec,
+      outputPath,
+      width: config.render.width,
+      height: config.render.height,
+      fps: config.render.fps,
+      ffmpegPath: config.render.ffmpegPath || 'ffmpeg',
+      preset: config.render.preset,
+      crf: config.render.crf,
+      audioBitrateKbps: config.render.audioBitrateKbps,
+      maxVideoBitrateKbps,
+      audioFrame: frame => reactive.frame(frame),
+      trimToDuration: isTrial,
+      signal: controller.signal,
+      onProgress: (info) => {
+        if (info.percent === lastReported && info.stage === 'rendering') return
+        lastReported = info.percent
+        progress(info.percent, info.stage, { renderedFrames: info.frame, totalFrames: info.totalFrames })
+      },
+    })
+    if (encoded.sizeBytes > QQ_FILE_HARD_LIMIT_BYTES) throw new Error('ENCODED_FILE_EXCEEDS_QQ_HARD_LIMIT')
+    send({
+      type: 'result', id,
+      result: {
+        resultPath: encoded.resultPath,
+        thumbnailPath: typeof payload.previewPath === 'string' ? payload.previewPath : null,
+        payloadPatch: { durationSec: renderDurationSec, sizeBytes: encoded.sizeBytes, frameCount: encoded.frameCount, totalFrames: encoded.frameCount, renderedFrames: encoded.frameCount, encodeElapsedMs: encoded.encodeElapsedMs, audioSource: audio.source },
+      },
+    })
+  } catch (error) {
+    send({ type: 'error', id, error: { message: cleanErrorMessage(error), retryable: retryableError(error), code: error instanceof FoliaRenderError ? error.code : undefined } })
+  } finally {
+    try { await renderer?.close() } catch { /* best effort */ }
+    try { fs.rmSync(audioPath, { force: true }) } catch { /* best effort */ }
+    if (active?.id === id) active = null
+  }
+}
+
+process.on('message', (message: ParentMessage) => {
+  if (!message || typeof message !== 'object') return
+  if (message.type === 'run') {
+    if (shuttingDown || active) {
+      send({ type: 'error', id: message.id, error: { message: 'WORKER_BUSY', retryable: true } })
+      return
+    }
+    void runJob(message)
+  } else if (message.type === 'cancel') {
+    if (active?.id === message.id) active.controller.abort()
+  } else if (message.type === 'shutdown') {
+    shuttingDown = true
+    active?.controller.abort()
+    if (!active) process.exit(0)
+  }
+})
+
+process.on('disconnect', () => { active?.controller.abort(); process.exit(0) })
+process.on('uncaughtException', (error) => {
+  if (active) send({ type: 'error', id: active.id, error: { message: cleanErrorMessage(error), retryable: true } })
+  process.exit(1)
+})
+process.on('unhandledRejection', (error) => {
+  if (active) send({ type: 'error', id: active.id, error: { message: cleanErrorMessage(error), retryable: true } })
+})
+
+send({ type: 'ready', pid: process.pid })

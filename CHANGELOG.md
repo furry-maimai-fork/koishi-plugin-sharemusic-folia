@@ -1,0 +1,155 @@
+# Changelog
+
+## 0.4.1 — 2026-12-24
+
+- Diorama line-change fly-through: at a new active lyric line, the export capture now pre-rolls 160 ms of virtual camera follow time toward the new shot before exposing the boundary frame. This removes the old hard reframe and lets camera position/velocity carry continuously into the next line.
+- Release verified with live Koishi database migration and persisted post-migration job.
+
+## 0.4.0 — 2026-12-24
+
+- Storage migration: runtime state now persists through the required Koishi `ctx.database` service (`sharemusic_folia_state` model). The synchronous scheduler uses an in-memory working copy; every transaction is coalesced into a JSON snapshot upsert. First startup without a Koishi row imports the legacy plugin SQLite database once; dispose flushes pending writes. Unit reload test + real Koishi App lifecycle pass with injected database. Repository remains private pending final camera transition/release review.
+
+## 0.3.19 — 2026-12-24
+
+- Release cleanup: replaced remaining user-visible provider branding in config schema, `/smadmin` descriptions/replies, render failure notices, and auth warnings with neutral “本机音乐服务” wording. Technical compatibility identifiers/aliases remain internal only. Repository still private pending database migration and release review.
+
+## 0.3.18 — 2026-12-24
+
+- Release cleanup (in progress): removed bundled QQ/Kugou Meting integration, its external gateway/fallback code, obsolete provider-option tests; only the self-hosted `music.ncmBaseUrl` input and Folia cloud theme remain. Search aliases for removed providers are gone. Card header for local API songs uses the local Folia mark + generic "本地音乐" label; Netease logo asset removed. Repository is still private pending Koishi database migration and release review.
+
+## 0.3.17 — 2026-12-23
+
+- **Offline animation fidelity / reactive video.** Rebuilt vendored Folia export runtime with a virtual animation clock: native rAF stays the scheduler, but `performance.now()` and rAF timestamps advance by exactly song delta per captured frame (plus a deterministic warm-up while lyric time is pinned). Camera SmoothDamp/Three useFrame, framer-motion springs, ghost trails and other wall-clock animation now follow song time instead of screenshot latency. Removed the backward time nudge at lyric boundaries.
+- **Real audio reactivity.** New `audio-reactive.ts` decodes the downloaded audio with FFmpeg (mono 44.1kHz float), computes a Blackman-windowed 2048-point STFT at every video frame, applies the live player's 0.6 analyser smoothing and default -100..-30dB byte mapping, derives the same bass/lowMid/mid/vocal/treble boosts and power, and injects the 1024-bin Uint8 spectrum per frame through the rebuilt export page. Real Diorama test: 4604/4605 frames nonzero; particle glow responds to audio and the detached ghost glyph trail is visible (e.g. first glyph after it is sung). Trial video verified: 5.000s, 150 frames at 30fps, H.264+AAC, audio also exactly5s.
+- **Free 5-second trial button.** Preview confirm panel now offers `试渲染5秒` (`smtrial <flowId> <version>`). Trial jobs are marked `payload.trialSeconds=5`, bypass daily quota/ledger completely, `charged=0/billing=none`, single-attempt, render only the first five seconds with real audio/spectrum, never use or overwrite the full-song RenderKey cache. Normal full-song billing remains unchanged. Pipeline cache version bumped to v5 so old stiff/inaudible renders are not reused.
+
+## 0.3.16 — 2026-12-23
+
+- Fix `TypeError: Cannot read properties of undefined (reading 'channel')` in qq-crack passive sends. `bot.sendMessage(..., {session})` is passed through Koishi's `MessageEncoder`, which requires a real Session with `event.channel/guild` and `.transform()`, not a JSON-shaped plain object. `revivePassiveReply(bot, snapshot)` now rebuilds a real Koishi `Session` bound to the live bot, overlays persisted `messageId/timestamp/qq/seq`, and the caller persists the carrier's final seq.
+- Validated against the installed qq-crack `QQMessageEncoder` with a stubbed QQ transport: outgoing request is `{ msg_id: 'INCOMING_MSG_ID', msg_seq: 2 }` (passive), encoder returns the sent message id, and carrier.seq advances 1→2 without touching the active path.
+- Existing `job_mxzk0dvw_be618c4469bf` already has a fresh passive snapshot from the user's `/进度`; no rerender/extra charge, retry after restart uses seq=2 onward.
+
+## 0.3.15 — 2026-12-23
+
+- **QQ asynchronous replies are now passive (`msg_id` + `msg_seq`), never proactive `bot.sendMessage(channelId, …)`.** At confirmation, store a serializable snapshot of the qq-crack inbound session (`messageId`, timestamp, channel/user IDs, raw QQ event type) in the job payload; confirmation reserves `msg_seq=1`, and video/file/fallback/terminal notices continue at 2+ with the updated sequence persisted after every adapter attempt.
+- Passive-reply transport is applied to actual video delivery, explicit-file fallback, quota-recovery transcodes, missing/truncated artifact notices and render terminal-failure notices. No fallback to proactive sending when the 60-minute QQ window expires; the ready artifact is kept.
+- Old/expired ready jobs: an inbound QQ message in the same scope caches a fresh passive context; sending `/进度` (in the bot group) explicitly renews it, attaches it to ready jobs, and immediately retries delivery. This repairs the existing `job_mxzk0dvw_be618c4469bf` without rerendering or charging again.
+- Tests: passive snapshot capture/serialization/window validation, reserved seq progression, store payload update, confirm payload persistence.
+
+## 0.3.14 — 2026-12-23
+
+- Style picker is now a **4-column grid** and lists **every built-in + enabled mod style on one Markdown card**. Removed all pagination rows/buttons and the 20-style page cap. Old `smstyle` clicks only get a “pagination removed, use latest card” notice and cannot change/recall the current flow.
+- Picker button captions are Chinese-only: built-ins keep just 调谐/商籁/凝彩/绘光/花火/町景/雾笺/隐喻/流光/心象/云阶/浮名/倾诉/回环/莫奈/时计/群唱/镜台/静止; mods drop their ` · english-id` suffix and trailing bilingual English name (e.g. `星潮·银河 Stardrift` → `星潮·银河`, `活字印刷 · press` → `活字印刷`). Underlying style modes/commands are unchanged.
+
+## 0.3.13 — 2026-12-23
+
+- Card footer author text simplified from `by maimai` to **`maimai`**; QQ avatar and `AUTHOR` label retained. Both original card samples regenerated.
+
+## 0.3.12 — 2026-12-23
+
+- QQ delivery quota recovery: recognize nested adapter error `40093003 群文件超过上限`. A generated MP4 above the 30MB video soft limit is normally sent as a group file card; when that quota rejects it, `deliverMedia` now transcodes from the existing artifact to a size budgeted below 30MB (extra headroom, 720p24 profile chosen when needed), verifies real output bytes, and sends the result as a real `h('video')` (`file_type=2`) message. No re-render or extra charge.
+- On successful fallback, write the smaller rendition back to the RenderKey cache for future hits and delete the job temp; transcoded intermediates are cleaned. Unrelated send errors still propagate untouched, and >200MB hard-limit transcodes keep their original budget.
+- Live recovery for `job_mxz42a68_81892315cb75`: original 38,023,062-byte Lumiere artifact transcoded in 33s to 24,071,639 bytes (1280×720, 24fps, unchanged 164.833s duration, H.264/AAC), atomically replaced job + cache copies, ready for video-message delivery after restart.
+- Tests: nested error recognition, automatic transcode-and-video-resend after quota rejection, unrelated-error non-fallback, and <30MB budget headroom.
+
+## 0.3.11 — 2026-12-23
+
+- **Render failures are now sent to the originating QQ group/channel** with song, style, plain-language cause, refund status and short task id. Added `JobScheduler.onFailed`, invoked only when a failure is terminal (non-retryable or retries exhausted), never for requeued attempts or jobs that later succeed. Failed-send notices remain pending and are retried on the delivery timer, deduplicated by job id/in-flight guard.
+- Failure wording covers expired Netease admin cookie/trial-only 43.5s clip, render timeout, worker crash, FFmpeg process failures, disk/permissions/network errors, Folia browser/runtime failures and an explicit generic fallback; URLs are stripped of query strings and common credentials redacted.
+- Unit coverage: scheduler terminal callback once vs retry-success silence; failure text mapping/refund wording/redaction (3 new cases).
+
+## 0.3.10 — 2026-12-23
+
+- Candidate-list card template cleanup: removed every circled legacy `#听` command hint — header search pill keeps only the keyword, featured song keeps only its duration (no `▶ #听1`), “更多曲目” keeps only `共 N 首`, and each secondary card keeps only its duration (no `#听2/#听3/...` badges). Cover numbers 01…, lyrics, titles, artists, durations, authors/icons and pagination decoration remain.
+- Delivery terminal handling: if a `ready` job's artifact file is missing (or disappears during probe/upload), stop the 15s retry loop permanently, mark `failed`, refund one reserved generation exactly once if still settled, notify the channel, and leave other recoverable send errors retrying as before.
+- Mod compatibility: accept current `folium: 2` visualizer-client manifests used by the official mod market (e.g. `visualizer-prompt` 1.0.12): HTTPS `repository`/`bugs`, optional `contexts`, and preserve `folium:2` in the exported Folia `ModRuntimeInfo` descriptor so its client gets the Folium 2 API. Main-process source mods remain unsupported. Validated against the real installed `visualizer-prompt` mod.
+- Markdown pickers are clean: candidate, style-grid and preview-confirmation panels now contain only a short title (where applicable) and actionable buttons. Removed default/long hint paragraphs, explanatory confirmation copy, theme/random-frame telemetry and candidate source/usage prose. Candidate keeps its original image above the 序号/渲染/播放 table; style keeps the 3-column grid; preview keeps compact title/meta plus 确认/返回 buttons.
+
+## 0.3.9 — 2026-12-23
+
+- Style picker is now an automatic 3-column grid of style-name buttons. Removed the row-number column and builtin/mod source column entirely; mod visualizers are still appended but shown only by name. Pagination is a `[上一页 | 第x/y页 | 下一页]` row; back is a `↩ 返回上一步` button row.
+- Corrected split target: the original ShareMusic liquid-glass selected-song lyric card is sent first as a standalone plain image message with no buttons/state. The style grid and preview confirmation panel are separate Markdown messages tracked for recall; choosing a style/back dismisses only those panels and leaves the lyric card. The Folia single-frame preview remains part of the preview Markdown panel (0.3.7 had split the preview frame instead; that was not what the user meant).
+
+## 0.3.8 — 2026-12-23
+
+- Card footer branding now uses the official product icons: upstream Folia `public/icon.svg` (black rounded square with white block F) beside MUSIC PLUGIN, and official Koishi purple circular logo (`@koishijs/plugin-console/dist/logo.png`) beside POWERED BY Koishi. Both are bundled locally in `assets/sharemusic-card/resources/image/common/`; candidate list and selected-song samples regenerated.
+
+## 0.3.7 — 2026-12-23
+
+- **Speed:** default `render.background='transparent'` now means no outer Folia theme background/geometric backdrop is drawn; only the style’s own layers remain. Since MP4 has no alpha, transparent pixels are composited over opaque black in Chromium (`opaqueBackdrop`), avoiding washed-out gray yuv output. `background:'theme'` restores the old backdrop.
+- **Speed:** vendored export runtime pins global lyric antialias to `off` (was `auto`); includes reproducible `scripts/patch-runtime-performance.mjs`. Tilt 1280×720 theme→no-background: SwiftShader ~1199→75 ms/frame, Intel hardware ~241→138 ms/frame. Lumiere no-bg + AA-off steady frame ~231–355ms; its cloud preview took ~8.9–9.7s including warmup. Render cache version bumped.
+- **UX:** rendered Folia lyric preview is now sent as its own standalone image message with no buttons. The Markdown confirmation/back interface is a separate tracked message and is the only one recalled by back/reselect; the lyric image stays in chat history.
+- **Branding:** both original card templates (candidate list and selected-song record) now show an AUTHOR group: QQ avatar `2237886846` + `by maimai`, using locally served `image/common/author-maimai.png` (downloaded from QQ qlogo). Samples regenerated.
+
+## 0.3.6 — 2026-12-23
+
+- Fix “blank” Lumiere/Sonnet/Pixi previews: those stages compile/texture their scene asynchronously over real animation frames; the synthetic export clock reached a lyric before the main lyric layer existed, so only background + faint DOM subtitle were captured.
+- Add `FoliaBrowserRenderer.settleAt(timeSec, warmupMs)` (default 4500ms real-time render loop at the exact preview timestamp). The single-frame preview now settles before screenshot; full renders settle at t=0 before frame capture, preventing missing opening lyric layers. Bump `RENDER_PIPELINE_VERSION` to invalidate artifacts made without warm-up.
+- Verified the affected cloud-theme Lumiere frame (`Approve Please, Genie!`, t=91.131s): before settle ~1.03MB background-only, after settle ~1.115MB with large Japanese lyrics, gold light, star field and frames; actual `FoliaSingleFramePreviewRenderer` output in 10.6s. Sample in `docs/assets/lumiere-preview-fixed.png`.
+
+## 0.3.5 — 2026-12-23
+
+- Compact QQ tables: first screen is now `序号 | 渲染 | 播放` with `渲染视频` and `直接播放` as separate column buttons (still numbers only for candidates; original list card stays above).
+- Style table removes the redundant `操作` column and all `选它` buttons; each style name itself is the `qqbot-cmd-input` button. Back row becomes `↩ | 返回 | 返回上一步`; pagination controls sit in the style column.
+
+## 0.3.4 — 2026-12-23
+
+- Fix VIP login being treated as anonymous: the self-hosted API returns concatenated `Set-Cookie` strings. Normalize them to unique `name=value` pairs (drop `Max-Age`, `Expires`, `Path`, etc.) before saving/sending; migrate an existing malformed `auth/netease.json` on load. Verified logged-in account shows non-anonymous VIP and `/song/url/v1` returns the full 164.8s track instead of the 43.546s trial.
+- Reject Netease `freeTrialInfo` or returned `time` shorter than song duration with typed `TrialOnlyError`; direct play and render now refuse audition clips and show the real full/about-43s lengths instead of silently sending/encoding 43s.
+- Render worker checks actual probed audio duration against the song's full duration before spending frames; anonymous Netease-via-Meting fallback is now off by default because it may return a trial clip.
+- Ready artifacts are ffprobe-validated before delivery. A previously rendered 43s trial is invalidated, refunded exactly once, removed from render cache, and not delivered; RENDER_PIPELINE_VERSION bump prevents reuse of old trial artifacts.
+
+## 0.3.3 — 2026-12-23
+
+- Fix actual QQ delivery blocker on Windows: adapter-qq-crack saw the local `d:\\…\\job.mp4` source as local, then Cordis HTTP tried `fetch("d:\\…")` and failed before contacting QQ. Delivery now inlines the local bytes as a `data:video/mp4;base64,...` source (or `application/octet-stream` for file fallback) so the adapter uses its Buffer/chunked-upload branch directly. Video elements carry an explicit `.mp4` filename.
+- Applies to normal video plans, transcoded files and video→file fallback. No renderer, quota or job state changes; the existing `ready` job can be retried after restart.
+
+## 0.3.2 — 2026-12-23
+
+- Diagnose blank `成片交付失败` logs: Koishi wraps adapter failures in `AggregateError` with empty `.message`. Delivery logs now include flattened nested error names/messages/codes/HTTP statuses with token/query redaction.
+- Add best-effort `file_type=4` MP4 fallback when a `file_type=2` video send raises an adapter error; normal delivery remains video. Empty adapter receipts are no longer marked delivered.
+
+## 0.3.1 — 2026-12-23
+
+- Fix `/smadmin` authorization for Koishi database-managed administrators: accept `user.authority >= limits.adminAuthority` (default 5) as well as root `owner` IDs. Reads both `session.user.authority` and flat `session.authority`.
+- Denial text now shows the required and current authority; `limits.ownerBypass` recognition uses the same admin rule. Group-chat QR login remains enabled without requiring DM permission.
+
+## 0.3.0 — 2026-12-23
+
+- Switch default `music.ncmBaseUrl` to the self-hosted NeteaseCloudMusicApi at `http://localhost:3000`.
+- Add owner-only `/smadmin login` (alias action `qr`) usable in group chats: sends the API's real QR PNG to the current session, polls scan/confirmation status, stores the cookie in `<dataDir>/auth/netease.json` without echoing it, and cancels stale polling. `/smadmin status`, `/smadmin logout` added.
+- Netease main-process requests and isolated render workers dynamically use the saved cookie; it is scoped strictly to the configured Netease API origin and never sent to QQ/Kugou Meting or audio CDNs.
+- Add optional Netease-via-Meting audio fallback when the primary API's stream lookup has a transient transport error, plus unit tests for fallback, cookie scoping, QR states 801/802/803/800, persistence and logout.
+
+## 0.2.1 — 2026-12-23
+
+- Diagnose `fetch failed` on both anonymous music upstreams as intermittent connection/TLS timeouts rather than renderer or card failures.
+- Add idempotent GET retry with exponential backoff for network/timeout errors (`music.maxRetries`, default 1; `music.retryDelayMs`, default 600ms), shared by search, song preparation, previews and render workers. Abort signals interrupt retry backoff.
+- Network errors now include the underlying undici/Node cause code (for example `UND_ERR_CONNECT_TIMEOUT`) and strip query strings from logged/error URLs. User-facing search failures use the same friendly music error map as song preparation instead of dumping raw technical text.
+- Render-worker transient classification recognizes the new cause code, so a flaky stream lookup can use the existing durable job retry/refund path.
+
+## 0.2.0 — 2026-12-23
+
+- Refresh the vendored Folia runtime from the current `folia-major` source and connect **all 19 registered builtin lyric styles**, including `tune`, in Folia's original order; all installed mod visualizers are appended to the same catalog and accessible through pages of 20.
+- Rebuild the first 点歌 screen as the original ShareMusic multi-candidate `music/index.html` card (up to 10 candidates with covers/title/artist/duration) above a compact Markdown table containing only row numbers and `渲染视频` / `直接播放` actions; song names no longer appear in the table.
+- Add `smback` (`返回上一步`): preview → remembered style page, style page → original candidate list. Cards are reissued with a fresh version; old options/confirmation/back buttons fail CAS; no quota is charged.
+- Add `smstyle` pagination for mod-heavy catalogs; back from preview remembers the page of the selected style.
+- Candidate list renderer uses original template/CSS/assets, original backgrounds and cover optical analysis, supports up to 10 candidates and accepts search metadata via object input.
+
+## 0.1.1 — 2026-12-23
+
+- Add `render.backend: 'webgpu' | 'software'` (default `webgpu`), enabling Chromium hardware GPU/WebGPU flags with SwiftShader fallback; workers/previews pass it through and diagnostics expose WebGPU/WebGL adapters.
+- Real benchmark on the Intel UHD development host: `tilt` ~2.7× and `classic` ~4.3× faster per same-line 720p frame than forced SwiftShader; `sonnet` only ~1.3× and more variable. Folia built-in stages remain WebGL2; actual gain is hardware rasterization.
+- Include backend in `RenderKey` so GPU/software artifacts are not mixed. Pure CPU-only hosts still fall back to SwiftShader and receive no WebGPU speedup.
+
+## 0.1.0 — 2026-12-23
+
+- Initial private implementation.
+- Anonymous third-party music search/streams/lyrics (Netease + QQ/Kugou Meting), no login code.
+- Real Folia 0.8.3 offline browser renderer driven by Playwright/Edge with software GL; builtin and local mod visualizers.
+- Original ShareMusic liquid-glass selected-song PNG card embedded inline in QQ Markdown.
+- Raw Folia single-frame preview at a random timed lyric line; instrumental songs rejected before preview.
+- Cloud theme + wordColors keyword coloring with Folia default fallback.
+- SQLite WAL selection flow, quota ledger, durable render jobs/leases and configurable concurrency.
+- QQ official media limit policy: video ≤30 MB; explicit `.mp4` file 30–200 MB; FFmpeg transcode fallback above 200 MB.
+- Manual `/进度`/`/smprogress` percent query, no periodic progress spam.

@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>ShareMusic × Folia — Koishi 全曲歌词视频插件架构 v0.2</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1920px; height: 2150px; overflow: hidden; }
+  body { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; color: #17263E; background: #EDF2F8; }
+  .canvas { position: relative; width: 1920px; height: 2150px; background: linear-gradient(180deg, #F6F8FC 0%, #EDF2F8 100%); }
+  .band { position: absolute; left: 36px; width: 1848px; border-radius: 24px; z-index: 1; }
+  .band-a { top: 138px; height: 208px; background: #F5F5FF; border: 1.5px solid #D8DCF5; }
+  .band-b { top: 368px; height: 412px; background: #F0FAF8; border: 1.5px solid #C8E6DF; }
+  .band-c { top: 802px; height: 664px; background: #FFF4EC; border: 1.5px solid #F2D4C0; }
+  .band-d { top: 1486px; height: 132px; background: #F4F7FB; border: 1.5px solid #D7E0EB; }
+  .band-label { position: absolute; left: 22px; top: 11px; font-size: 18px; font-weight: 700; letter-spacing: .2px; }
+  .band-a .band-label { color: #4B55AA; }
+  .band-b .band-label { color: #156E6A; }
+  .band-c .band-label { color: #B24A1F; }
+  .band-d .band-label { color: #3F5A78; }
+
+  .card { position: absolute; background: #FFFFFF; border: 1.5px solid #D9E2EE; border-radius: 16px; padding: 12px 18px 11px; box-shadow: 0 4px 12px rgba(28, 48, 80, .055); z-index: 3; }
+  .card h3 { margin: 0 0 7px; font-size: 23px; line-height: 1.23; font-weight: 800; letter-spacing: -.2px; }
+  .card .tag { display: inline-block; font-size: 14px; font-weight: 700; line-height: 20px; padding: 0 9px; border-radius: 20px; vertical-align: 3px; margin-left: 7px; }
+  .card p { margin: 3px 0; font-size: 17px; line-height: 1.48; color: #324862; }
+  .card small { display: block; margin-top: 5px; font-size: 15.5px; line-height: 1.43; color: #5B6F88; }
+  .card b { color: #1C324D; }
+  .code { font-family: "Cascadia Mono", Consolas, monospace; font-weight: 700; letter-spacing: -.3px; font-size: .94em; }
+  .sep { height: 1px; background: #DEE8F0; margin: 7px 0 6px; }
+
+  /* Headline and legend */
+  .headline { position: absolute; left: 48px; top: 20px; z-index: 3; }
+  .eyebrow { display: flex; align-items: center; gap: 11px; font-size: 17px; font-weight: 800; color: #B55027; letter-spacing: .4px; line-height: 25px; }
+  .eyebrow .dot { width: 9px; height: 9px; border-radius: 50%; background: #EF6C3D; }
+  .headline h1 { margin: 4px 0 0; font-size: 43px; line-height: 1.13; letter-spacing: -.8px; color: #14233B; font-weight: 800; }
+  .headline .sub { margin-top: 7px; font-size: 18px; color: #52667F; letter-spacing: .05px; }
+  .version { position: absolute; right: 46px; top: 23px; z-index: 3; text-align: right; }
+  .version .pill { display: inline-block; color: #93401E; background: #FFE5D7; border: 1px solid #F5C5AA; border-radius: 30px; padding: 5px 15px; font-size: 16.5px; font-weight: 800; line-height: 26px; }
+  .version .pill.blue { color: #245690; background: #E6F0FF; border-color: #C5D9F6; margin-left: 8px; }
+  .legend { margin-top: 11px; display: flex; justify-content: flex-end; align-items: center; gap: 14px; font-size: 15px; color: #5C6F87; }
+  .legend .solid { display: inline-block; width: 35px; height: 0; border-top: 2.5px solid #526985; vertical-align: middle; margin-right: 4px; }
+  .legend .dash { display: inline-block; width: 35px; height: 0; border-top: 2.5px dashed #9175AB; vertical-align: middle; margin-right: 4px; }
+
+  /* Layer A */
+  .a-card { top: 180px; height: 154px; }
+  .a1 { left: 56px; width: 270px; border-top: 4px solid #7A86E8; }
+  .a2 { left: 348px; width: 500px; border-top: 4px solid #6675D9; }
+  .a3 { left: 870px; width: 530px; border-top: 4px solid #F07745; }
+  .a4 { left: 1422px; width: 442px; border-top: 4px solid #D45D31; }
+  .a-card h3 { font-size: 22px; margin-bottom: 6px; }
+  .a-card p { font-size: 17px; line-height: 1.44; margin: 2px 0; }
+  .a-card small { font-size: 15.5px; margin-top: 4px; line-height: 1.4; }
+  .a2 p { font-size: 16.5px; }
+  .cmd-tag { font-family: "Cascadia Mono", Consolas, monospace; font-weight: 700; color: #3B4DB0; background: #ECEEFF; border-radius: 5px; padding: 0 4px; font-size: 15.5px; }
+  .file-tag { font-family: "Cascadia Mono", Consolas, monospace; font-weight: 700; color: #875100; background: #FFF3DA; border-radius: 5px; padding: 0 4px; font-size: 15.5px; }
+
+  /* Layer B */
+  .b-card { top: 414px; height: 344px; padding: 13px 18px 11px; }
+  .b1 { left: 56px; width: 484px; border-top: 4px solid #14A093; }
+  .b2 { left: 562px; width: 430px; border-top: 4px solid #D58A18; }
+  .b3 { left: 1014px; width: 468px; border-top: 4px solid #7561D8; }
+  .b4 { left: 1504px; width: 360px; border-top: 4px solid #D58A18; }
+  .b-card h3 { font-size: 23px; }
+  .b-card p { font-size: 16.5px; line-height: 1.5; }
+  .b-card small { font-size: 15px; line-height: 1.43; margin-top: 6px; }
+  .b1 .tag { background: #E2F7F2; color: #116961; }
+  .b2 .tag { background: #FFF0D7; color: #9B610A; }
+  .b3 .tag { background: #EDE8FF; color: #624CC0; }
+  .b4 .tag { background: #FFF0D7; color: #9B610A; }
+  .endpoint { margin: 4px 0; font-size: 18px; color: #116961; line-height: 1.35; font-weight: 700; white-space: nowrap; }
+  .endpoint b { font-family: "Cascadia Mono", Consolas, monospace; font-size: 16px; color: #0B7066; letter-spacing: -.35px; }
+  .mini { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13.3px !important; color: #526A74 !important; white-space: nowrap; line-height: 1.6 !important; letter-spacing: -.35px; }
+  .pathline { display: inline-block; font-family: "Cascadia Mono", Consolas, monospace; background: #FFF3DD; border: 1px solid #F3DDAA; border-radius: 7px; padding: 0 8px; color: #895600; font-size: 15.5px; font-weight: 700; line-height: 27px; margin: 2px 0 3px; }
+  .rulebox { margin: 5px 0 4px; padding: 5px 9px; border-radius: 9px; font-size: 15.8px; line-height: 1.4; font-weight: 700; }
+  .rulebox.hit { background: #EAF8F1; color: #166B4B; border: 1px solid #C9E7D5; }
+  .rulebox.miss { background: #FFF0E7; color: #93441E; border: 1px solid #F2D1BC; margin-top: 4px; }
+  .b4 p { font-size: 16px; line-height: 1.5; }
+
+  /* Layer C: preview, quota, queue, progress */
+  .gate { position: absolute; top: 848px; height: 176px; z-index: 3; padding: 12px 17px 10px; background: #FFFFFF; border: 1.5px solid #E1D8CE; border-radius: 16px; box-shadow: 0 4px 12px rgba(65, 44, 25, .045); }
+  .gate h3 { margin: 0 0 7px; font-size: 23px; font-weight: 800; line-height: 1.22; color: #253449; }
+  .gate p { margin: 2px 0; font-size: 17.2px; line-height: 1.46; color: #30465F; }
+  .gate small { display: block; margin-top: 5px; font-size: 15.8px; line-height: 1.42; color: #5A6E85; }
+  .gate .tag { display: inline-block; font-size: 14px; font-weight: 700; line-height: 20px; padding: 0 9px; border-radius: 20px; vertical-align: 3px; margin-left: 7px; }
+  .gate code { font-family: "Cascadia Mono", Consolas, monospace; font-weight: 700; font-size: .91em; color: #294E71; background: #EFF4F9; border-radius: 5px; padding: 0 4px; }
+  .g1 { left: 56px; width: 400px; border-top: 4px solid #7561D8; }
+  .g1 .tag { background: #EDE8FF; color: #624CC0; }
+  .g2 { left: 480px; width: 380px; border-top: 4px solid #E36D3D; }
+  .g2 .tag { background: #FFE6D8; color: #A44921; }
+  .g3 { left: 884px; width: 480px; border-top: 4px solid #3979D5; }
+  .g3 .tag { background: #E4F0FF; color: #2865B0; }
+  .g4 { left: 1388px; width: 476px; border-top: 4px solid #159589; }
+  .g4 .tag { background: #E2F7F2; color: #116961; }
+
+  /* CPU factory */
+  .factory { position: absolute; left: 56px; top: 1040px; width: 1808px; height: 408px; z-index: 3; background: #FFFCF9; border: 1.5px solid #F0D5C4; border-top: 4px solid #EA7042; border-radius: 16px; box-shadow: 0 4px 12px rgba(65, 44, 25, .05); padding: 12px 20px; }
+  .factory .heading { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 0; }
+  .factory .heading h3 { margin: 0; font-size: 25px; color: #803612; font-weight: 800; letter-spacing: -.2px; }
+  .factory .heading .tag { display: inline-block; font-size: 14px; font-weight: 700; line-height: 20px; padding: 0 9px; border-radius: 20px; vertical-align: 3px; margin-left: 7px; background: #FFE3D2; color: #96401C; }
+  .factory .heading span { font-size: 16.5px; color: #83583D; }
+  .subcard { position: absolute; background: #FFFFFF; border: 1.5px solid #E8DCCC; border-radius: 13px; padding: 8px 14px; z-index: 4; top: 1102px; height: 120px; }
+  .subcard h4 { margin: 0 0 4px; font-size: 20px; line-height: 1.28; color: #193B50; font-weight: 800; }
+  .subcard p { font-size: 16px; line-height: 1.44; color: #4B6075; margin: 0; }
+  .w1 { left: 78px; width: 520px; }
+  .w2 { left: 626px; width: 580px; border-color: #F3C9B3; background: #FFF9F5; }
+  .w3 { left: 1234px; width: 610px; border-color: #CDE4D9; background: #F7FCF9; }
+  .pipe-label { position: absolute; left: 800px; top: 1235px; z-index: 4; font-size: 17px; font-weight: 800; color: #8A4C2B; letter-spacing: .15px; }
+  .pipe { position: absolute; top: 1272px; height: 112px; border-radius: 12px; border: 1.5px solid #F1D7C7; background: #FFFFFF; z-index: 4; padding: 9px 12px 8px; }
+  .pipe h4 { margin: 0 0 3px; font-size: 18px; color: #213B50; font-weight: 800; line-height: 1.25; }
+  .pipe p { margin: 0; font-size: 15.3px; color: #586B7E; line-height: 1.42; }
+  .r1 { left: 78px; width: 290px; }
+  .r2 { left: 394px; width: 290px; background: #FFFBF7; }
+  .r3 { left: 710px; width: 320px; background: #FFF8F2; }
+  .r4 { left: 1056px; width: 300px; }
+  .r5 { left: 1382px; width: 462px; background: #F7FCF9; border-color: #CBE4D8; }
+  .cpu-note { position: absolute; left: 80px; top: 1397px; z-index: 4; font-size: 16.5px; line-height: 1.4; color: #8C4B2A; font-weight: 700; }
+  .cpu-note b { color: #783B1C; }
+
+  /* Delivery */
+  .d-card { top: 1522px; height: 78px; padding: 9px 17px 8px; border-radius: 14px; }
+  .d-card h3 { display: inline; font-size: 19px; margin: 0 7px 0 0; }
+  .d-card p { display: inline; font-size: 16.5px; line-height: 1.46; margin: 0; }
+  .d1 { left: 56px; width: 650px; border-top: 4px solid #3979D5; }
+  .d2 { left: 728px; width: 600px; border-top: 4px solid #159589; }
+  .d3 { left: 1350px; width: 514px; border-top: 4px solid #647B97; }
+
+  /* Config plane */
+  .config { position: absolute; left: 36px; top: 1642px; width: 1848px; height: 278px; z-index: 2; border-radius: 22px; background: #142740; box-shadow: 0 7px 18px rgba(19, 39, 64, .16); color: #F3F8FF; padding: 15px 26px 14px; }
+  .config-title { display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px 10px; }
+  .config-title h2 { margin: 0; font-size: 23px; color: #FFB388; letter-spacing: .1px; font-weight: 800; }
+  .config-title span { font-size: 16px; color: #A7BED6; }
+  .config-grid { display: grid; grid-template-columns: 1.15fr 0.92fr 1.08fr 1.12fr; gap: 12px; }
+  .cfg { min-width: 0; border-left: 2px solid #3F6689; padding-left: 13px; min-height: 150px; }
+  .cfg h4 { margin: 0 0 4px; font-size: 18px; color: #92DFD2; font-weight: 800; }
+  .cfg p { margin: 3px 0; font-size: 15.8px; line-height: 1.46; color: #D8E5F4; white-space: normal; overflow-wrap: anywhere; }
+  .cfg code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 15px; color: #FFD0B0; background: #203956; border-radius: 5px; padding: 0 4px; }
+
+  .bottom-title { position: absolute; left: 52px; top: 1938px; z-index: 3; font-size: 18px; font-weight: 800; color: #465D78; }
+  .inv { position: absolute; top: 1968px; height: 118px; z-index: 3; border-radius: 15px; border: 1.5px solid #D7E1EC; background: rgba(255,255,255,.86); padding: 9px 15px; }
+  .inv h4 { margin: 0 0 3px; font-size: 19px; color: #213850; font-weight: 800; }
+  .inv p { margin: 0; font-size: 16.3px; line-height: 1.45; color: #52677F; }
+  .inv.i1 { left: 36px; width: 448px; border-top: 3px solid #6E7DDD; }
+  .inv.i2 { left: 490px; width: 449px; border-top: 3px solid #EC7748; }
+  .inv.i3 { left: 948px; width: 470px; border-top: 3px solid #3D84D1; }
+  .inv.i4 { left: 1424px; width: 460px; border-top: 3px solid #18A092; }
+  .foot { position: absolute; left: 48px; top: 2102px; z-index: 3; font-size: 15px; color: #6B7D92; letter-spacing: .05px; }
+  .foot b { color: #4D637C; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <svg width="1920" height="2150" viewBox="0 0 1920 2150" style="position:absolute; inset:0; z-index:6; pointer-events:none" aria-hidden="true">
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="10" refX="8.2" refY="4.6" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L9,4.6 L0,9.2 Z" fill="#526985"/></marker>
+      <marker id="arrowOrange" markerWidth="10" markerHeight="10" refX="8.2" refY="4.6" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L9,4.6 L0,9.2 Z" fill="#DF7144"/></marker>
+      <marker id="arrowPurple" markerWidth="10" markerHeight="10" refX="8.2" refY="4.6" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L9,4.6 L0,9.2 Z" fill="#7561D8"/></marker>
+      <marker id="arrowAmber" markerWidth="10" markerHeight="10" refX="8.2" refY="4.6" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L9,4.6 L0,9.2 Z" fill="#B97A18"/></marker>
+      <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="8.2" refY="4.6" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L9,4.6 L0,9.2 Z" fill="#3979D5"/></marker>
+    </defs>
+    <!-- A row -->
+    <line x1="328" y1="257" x2="344" y2="257" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <line x1="850" y1="257" x2="866" y2="257" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <line x1="1402" y1="257" x2="1418" y2="257" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <!-- A to B -->
+    <path d="M 480 334 L 480 410" fill="none" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <path d="M 720 410 L 720 338" fill="none" stroke="#B97A18" stroke-width="2.5" marker-end="url(#arrowAmber)"/>
+    <path d="M 1110 334 L 1110 410" fill="none" stroke="#7561D8" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
+    <path d="M 1360 334 L 1360 351 L 1680 351 L 1680 410" fill="none" stroke="#B97A18" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrowAmber)"/>
+    <!-- preview gate -> quota -> queue -> progress -->
+    <line x1="458" y1="936" x2="476" y2="936" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <line x1="862" y1="936" x2="880" y2="936" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <line x1="1366" y1="936" x2="1384" y2="936" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <!-- queue -> CPU factory -->
+    <path d="M 1124 1024 L 1124 1036" fill="none" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <!-- Worker chain -->
+    <line x1="600" y1="1162" x2="622" y2="1162" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <line x1="1208" y1="1162" x2="1230" y2="1162" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <!-- render kernel -> frame pipeline -->
+    <path d="M 900 1222 L 900 1228 L 223 1228 L 223 1268" fill="none" stroke="#DF7144" stroke-width="2.5" marker-end="url(#arrowOrange)"/>
+    <!-- frame pipeline stages -->
+    <line x1="372" y1="1328" x2="390" y2="1328" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <line x1="688" y1="1328" x2="706" y2="1328" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <line x1="1034" y1="1328" x2="1052" y2="1328" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <line x1="1360" y1="1328" x2="1378" y2="1328" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <!-- finished full-song product -> delivery -->
+    <path d="M 1680 1384 L 1680 1474 L 680 1474 L 680 1518" fill="none" stroke="#DF7144" stroke-width="2.5" marker-end="url(#arrowOrange)"/>
+    <line x1="710" y1="1561" x2="724" y2="1561" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <line x1="1332" y1="1561" x2="1346" y2="1561" stroke="#526985" stroke-width="2.5" marker-end="url(#arrow)"/>
+  </svg>
+
+  <div class="band band-a"><div class="band-label">① QQ 入口与表格卡片交互 · Koishi 单实例 · adapter-qq-crack</div></div>
+  <div class="band band-b"><div class="band-label">② 匿名音源、原版卡片、主题与模组 · 数据层</div></div>
+  <div class="band band-c"><div class="band-label">③ 先预览再确认 · 先扣次失败退 · 单槽串行队列 · CPU 真实离线渲染全曲</div></div>
+  <div class="band band-d"><div class="band-label">④ 全曲成片交付 · 独立点歌分支与运行数据边界</div></div>
+
+  <header class="headline">
+    <div class="eyebrow"><span class="dot"></span>架构设计 v0.2 · 已按你的确认调整 · 图中全部为规划，尚未开工</div>
+    <h1>ShareMusic × Folia｜Koishi QQ 全曲歌词视频插件</h1>
+    <div class="sub">真实 Folia 渲染 · 第三方匿名音源 · 云主题关键词着色 · 原版液态玻璃唱片卡 · CPU-only · 并发与队列容量可配置</div>
+  </header>
+  <div class="version">
+    <span class="pill">Intel Xeon E5 · 8 核 · CPU only</span><span class="pill blue">私库：furry-maimai-fork（不公开）</span>
+    <div class="legend"><span><i class="solid"></i>主调用 / 数据流</span><span><i class="dash"></i>选择供给 / 条件路径</span></div>
+  </div>
+
+  <!-- Layer A -->
+  <section class="card a-card a1">
+    <h3>QQ 用户</h3>
+    <p>私聊 / 群聊 · 点歌 / 全曲视频</p>
+    <small>选歌、模组 → 预览 → 确认；主动发 <b>/进度</b> 查当前任务百分比。</small>
+  </section>
+  <section class="card a-card a2">
+    <h3>QQ Markdown 步骤卡 <span class="tag" style="background:#E9ECFF;color:#4B55AA">A 方案</span></h3>
+    <p><b>adapter-qq-crack</b> · 表格内 <span class="cmd-tag">qqbot-cmd-input</span> 指令标签。</p>
+    <p>同一 MD 内嵌<b>原版液态玻璃唱片 PNG</b>；点选只填指令，用户再发送才推进。</p>
+  </section>
+  <section class="card a-card a3">
+    <h3>选择状态机 · 撤回上一步</h3>
+    <p>每次有效选择：旧卡失效 → 撤回上一张机器人卡 → 发新卡（附液态玻璃图）。</p>
+    <small>流程：歌 → 模组 → 预览 → 确认；按用户隔离，flowId + 版本 CAS 防双击、过期与他人点击。</small>
+  </section>
+  <section class="card a-card a4">
+    <h3>手动进度 & 成片通知</h3>
+    <p>用户发 <b>/进度</b> → 回复当前任务<b>百分比</b>；不主动刷进度。</p>
+    <small>全曲完成后自动发回原会话；失败只回报原因并自动退次。</small>
+  </section>
+
+  <!-- Layer B -->
+  <section class="card b-card b1">
+    <h3>匿名音乐网关 <span class="tag">唯一外部音源</span></h3>
+    <div class="endpoint">网易云 → <b>ncmapi.bixygames.com</b></div>
+    <div class="endpoint">QQ / 酷狗 → <b>musicapi.bixygames.com/api</b></div>
+    <p class="mini">Meting: server=tencent | kugou · type=search | lrc | url | pic</p>
+    <div class="sep"></div>
+    <p>只做匿名搜索、歌词、取流、封面；<b>不移植登录、扫码、Cookie、会员取流</b>。</p>
+    <p>统一 <b>Song + LyricDoc</b>：逐字时间有则保留，普通 LRC 逐行兜底。</p>
+    <small>第三方接口可能限流或下架资源，受限/付费曲取不到音频时明确提示；音频链接按任务临时解析，不长期缓存。</small>
+  </section>
+  <section class="card b-card b2">
+    <h3>原版液态玻璃唱片图 <span class="tag">原版卡片</span></h3>
+    <p>复用原 ShareMusic 的 <span class="code">music/playing</span>、<span class="code">musicNowPlaying</span>、<span class="code">musicTheme</span> 与视觉素材。</p>
+    <p>选中歌曲后渲染为 <b>PNG 快照</b>；同一选择的每个步骤 Markdown 都带上这张液态玻璃唱片卡。</p>
+    <small>PNG → <span class="code">data:image/png;base64,…</span> 内联 Markdown → Crack 自动上传为 QQ 素材引用。无需自建公网图床；适配器单图上限 10 MiB。</small>
+  </section>
+  <section class="card b-card b3">
+    <h3>主题解析 · 云缓存优先 <span class="tag">关键词着色</span></h3>
+    <p><span class="code">api.folia-ce.cn/api/ai-cache/*</span>：精确键 → 候选高亮词证据校验 → theme / stage。</p>
+    <p>命中且含 <span class="code">wordColors</span>：采用 light/dark 全组主题参数，并按 Folia <span class="code">wordColoring</span> 规则生成关键词色范围。</p>
+    <div class="rulebox hit">命中 → 云端 AI 主题：配色、字体/动画参数 + 高亮色</div>
+    <div class="rulebox miss">未命中 / 无效 → Folia 普通默认主题，不调用 AI</div>
+    <small>只读取已有云缓存；本地 TTL/LRU；渲染用不可变 ThemeSnapshot。</small>
+  </section>
+  <section class="card b-card b4">
+    <h3>本地模组文件夹 <span class="tag">自动识别</span></h3>
+    <span class="pathline">data/sharemusic-folia/mods/</span>
+    <p>管理员自行放<b>目录或 ZIP</b> → 自动扫描、解包校验 <span class="code">mod.json</span> → 沙箱加载 <span class="code">client.mjs</span>。</p>
+    <p>登记真实可 mount 的 <span class="code">visualizer / background</span>；失败或不兼容项醒目标记。</p>
+    <small>不提供 QQ 上传或在线市场；仅保证经探针能出帧的模组，不假设所有 Folia-major 模组都兼容。</small>
+  </section>
+
+  <!-- Layer C gates -->
+  <section class="gate g1">
+    <h3>预览闸门 <span class="tag">真实画面 · 不计次</span></h3>
+    <p>用真实 Folia 内核 + 所选模组/主题生成低成本预览，让用户先看效果。</p>
+    <small>未确认不入正式队列、不交付全曲、不消耗次数；确认后才建全曲生成任务。</small>
+  </section>
+  <section class="gate g2">
+    <h3>配额账本 <span class="tag">每用户 / 日</span></h3>
+    <p>配置 <code>limits.dailyPerUser</code>。用户确认时同一事务校验并<b>直接扣 1 次</b>、写任务。</p>
+    <small><b>只有完整成片生成成功才最终留账</b>；生成失败自动退回；预览、拒绝、重复点击不扣。</small>
+  </section>
+  <section class="gate g3">
+    <h3>持久队列 <span class="tag">SQLite WAL</span></h3>
+    <p><code>render.maxConcurrent = 1</code> 为默认配置；<code>queue.capacity</code> 同样是配置项，后续调大即可扩并发。</p>
+    <small>当前单槽逐个生成；用户间公平 FIFO、用户内先到先得；进程重启可恢复排队的全曲任务。</small>
+  </section>
+  <section class="gate g4">
+    <h3>手动进度 <span class="tag">按需查百分比</span></h3>
+    <p>渲染中用户发 <code>/进度</code> → 返回本人当前任务 <b>已渲染帧 / 全曲总帧</b> 的百分比。</p>
+    <small>只响应手动查询，不主动刷进度；成片自动交付；发送失败复用成片重试，不重渲染。</small>
+  </section>
+
+  <!-- CPU factory -->
+  <section class="factory">
+    <div class="heading"><h3>CPU 渲染工厂 <span class="tag">真实 Folia 内核</span></h3><span>独立子进程 · 单实例独占调度 · 默认并发 <b>render.maxConcurrent = 1</b> · 目标机 Xeon E5 8 核 / CPU-only</span></div>
+  </section>
+  <div class="subcard w1"><h4>Worker 池｜N = render.maxConcurrent</h4><p>初始 N=1：独立子进程 + 持久 Chromium，字体/资源预载、页面复用；超时、取消、内存自保。后续将 N 调大即可。</p></div>
+  <div class="subcard w2"><h4>Folia-Lite 离线真渲染内核</h4><p>锁定上游版本 + 导出适配层；加载真实内置 visualizer 与兼容模组，注入全曲歌词、ThemeSnapshot、关键词色；虚拟帧钟逐帧求值，非实时录屏。</p></div>
+  <div class="subcard w3"><h4>内容寻址缓存｜预览 + 成片 <span style="font-size:14px;color:#247248">命中跳过 CPU 重渲染</span></h4><p>RenderKey 绑定歌词、主题、模组、画幅 / FPS、渲染器版本与全曲范围；相同输入直接复用产物，不重复占 CPU。</p></div>
+  <div class="pipe-label">全曲帧流水线｜固定步长 · 有界背压 · 原始帧不落盘 · 成片顺序编码</div>
+  <div class="pipe r1"><h4>① 逐帧真渲染 / 捕获</h4><p>覆盖整首歌真实时长；帧 i 的时间 = i / fps。预览也从同一真实内核取低成本样张。</p></div>
+  <div class="pipe r2"><h4>② 有界原始帧队列</h4><p>RGBA 原始帧进入有界缓冲；队列满即背压，不保留全片原始帧、不无限吃内存。</p></div>
+  <div class="pipe r3"><h4>③ FFmpeg CPU 编码</h4><p>软编码 libx264 多线程；按 E5 8 核基准调 preset / CRF / 线程数；建议 yuv420p。</p></div>
+  <div class="pipe r4"><h4>④ 全曲 MP4 封装</h4><p>H.264 视频 + 原曲音频 AAC；faststart；校验全曲时长、帧数与文件完整性。</p></div>
+  <div class="pipe r5"><h4>⑤ 原子落盘 → READY</h4><p>临时文件完成才原子改名；成功回执驱动计次留账与交付；失败清理工位并自动退次。</p></div>
+  <div class="cpu-note"><b>CPU-only 优化重点：</b>离线虚拟帧钟 ≠ 实时录屏　·　持久 Worker 预热复用　·　原始帧经管道直送编码　·　预览/成片内容复用　·　按实测 ms/帧 与峰值内存调参；不承诺实时 60fps。</div>
+
+  <!-- Delivery -->
+  <section class="card d-card d1">
+    <h3>全曲成片交付</h3>
+    <p>完整 MP4 → adapter-qq-crack 富媒体上传或受控链接；发送失败复用成片重试，不重渲染。</p>
+  </section>
+  <section class="card d-card d2">
+    <h3>普通点歌 · 独立分支</h3>
+    <p>匿名音频仍可按原 ShareMusic 点歌方式发送，但无任何登录；不进入渲染器、不占生成次数。</p>
+  </section>
+  <section class="card d-card d3">
+    <h3>持久化 & 沙箱</h3>
+    <p>SQLite WAL：流程 / 任务 / 配额；运行目录：模组、字体、主题缓存、成片；模组无 Node / 外网 / 密钥。</p>
+  </section>
+
+  <!-- Config plane -->
+  <section class="config">
+    <div class="config-title"><h2>配置面｜Koishi Schema（以下为确认后的设计边界，尚未实现）</h2><span>并发、队列容量、每日次数均为配置项；默认串行，不写死</span></div>
+    <div class="config-grid">
+      <div class="cfg">
+        <h4>匿名音源 · 固定边界</h4>
+        <p><code>music.ncmBaseUrl</code> = https://ncmapi.bixygames.com</p>
+        <p><code>music.metingBaseUrl</code> = https://musicapi.bixygames.com/api</p>
+        <p><code>music.sources</code> = netease / qq / kugou（匿名）</p>
+        <p>登录 / 扫码 / Cookie / 会员取流：<b>不提供</b></p>
+      </div>
+      <div class="cfg">
+        <h4>配额 · 计次 · 并发</h4>
+        <p><code>limits.dailyPerUser</code> = 每人每日生成上限</p>
+        <p><code>render.maxConcurrent</code> = 1（默认，可改大）</p>
+        <p><code>queue.capacity</code> = 队列容量可配</p>
+        <p><code>queue.policy</code> = fair-fifo</p>
+        <p>预览不计次；确认扣 1；生成失败自动退回</p>
+      </div>
+      <div class="cfg">
+        <h4>渲染 · 全曲 · CPU</h4>
+        <p><code>render.fullSong</code> = true · <code>previewFirst</code> = true</p>
+        <p><code>render.width / height / fps</code>：可配，基准后定默认</p>
+        <p><code>render.codec</code> = libx264 + AAC · 预设 / CRF / 线程可配</p>
+        <p><code>render.cacheMaxBytes</code> / <code>artifactTtl</code> = 可配置</p>
+      </div>
+      <div class="cfg">
+        <h4>主题 · 模组 · QQ</h4>
+        <p><code>theme.cloudBaseUrl</code> = https://api.folia-ce.cn</p>
+        <p><code>theme.onMiss</code> = defaultTheme（普通默认主题）</p>
+        <p><code>theme.keywordColoring</code> = true · <code>mods.autoWatch</code> = true</p>
+        <p><code>qq.recallPrevious</code>、<code>qq.inlineOriginalCard</code> 默认 true</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="bottom-title">贯穿全局的四条硬约束</div>
+  <div class="inv i1"><h4>交互｜按 A 方案</h4><p>表格单元格内是指令标签，用户再发送才推进；旧卡先失效再撤回；原版液态玻璃唱片卡作为 Markdown 内联图随步骤发送。</p></div>
+  <div class="inv i2"><h4>计次｜成功才留账</h4><p>确认即扣 1；生成失败自动退回；只对完整成片最终计次；预览、拒绝、双击不扣。任务必须有完整输出才算成功。</p></div>
+  <div class="inv i3"><h4>队列｜先串行，上限可配</h4><p>render.maxConcurrent 默认 1；SQLite 持久公平排队；调大配置即可扩并发，不重写流程；单实例、单写入者。</p></div>
+  <div class="inv i4"><h4>CPU｜离线真实，先测再调</h4><p>E5 8 核仅 CPU：虚拟帧钟、持久 Worker、原始帧直通编码、预览与成片复用；速度以目标机基准为准，不拿实时播放当保证。</p></div>
+
+  <div class="foot"><b>依据：</b>lylncode/shareMusic 原版卡片模板 · Folia-Lite · adapter-qq-crack 1.0.38 · cloud-cache-provider · 第三方接口只读探测　　<b>待确认的剩余细节：</b>全曲默认画幅 / 分辨率 / FPS、预览的具体形式（海报帧或低码片）　　<b>本轮仍未写代码。</b></div>
+</div>
+</body>
+</html>

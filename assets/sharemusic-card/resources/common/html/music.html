@@ -1,0 +1,352 @@
+{{extend defaultLayout}}
+
+{{block 'css'}}
+<link rel="stylesheet" href="{{pluResPath}}music/css/index.css">
+{{block 'pageCss'}}{{/block}}
+{{if theme.catalog}}
+<style>
+.container {
+  --catalog-title: {{theme.catalog.title}};
+  --catalog-detail: {{theme.catalog.detail}};
+  --catalog-text: {{theme.catalog.text || theme.text || '#161a22'}};
+  --catalog-tab: {{theme.catalog.tab || theme.surface || '#e8eef4'}};
+  --catalog-card: {{theme.catalog.card || theme.surface || '#f2f5f8'}};
+}
+</style>
+{{/if}}
+{{/block}}
+
+{{block 'main'}}
+<div class="container theme-{{theme.tone || 'light'}} {{pageClass || ''}}" id="container" style="--page-bg: {{theme.background}}; --page-secondary: {{theme.backgroundSecondary || theme.backgroundEnd}}; --page-end: {{theme.backgroundEnd}}; --page-bridge: {{theme.backgroundBridge ? ('url("' + theme.backgroundBridge + '")') : ('linear-gradient(180deg, ' + (theme.bridge || theme.background) + ', transparent)')}}; --page-flow: {{theme.backgroundFlow ? ('url("' + theme.backgroundFlow + '")') : 'none'}}; --background-image: {{backgroundImage ? ('url("' + backgroundImage + '")') : (backgroundFile ? ('url("' + pluResPath + 'image/bg/' + backgroundFile + '")') : 'none')}}; --accent-extracted: {{theme.accent || '#2b5876'}}; --detail-extracted: {{theme.detail || '#4e6e81'}}; --lyric-ink: {{theme.lyricInk || theme.text || '#161a22'}}; --lyric-ink-alt: {{theme.lyricAlt || theme.detail || '#4e6e81'}}; --card-accent: {{theme.cardAccent || theme.accent || '#f5f7fb'}}; --card-detail: {{theme.cardDetail || theme.detail || '#c8d8ee'}}; --footer-scrim-a: {{theme.footerScrimAlpha || 0.54}}; --glass-frame-a: {{theme.glass ? theme.glass.frameAlpha : 0.11}}; --glass-card-a: {{theme.glass ? theme.glass.cardAlpha : 0.17}}; --glass-elevated-a: {{theme.glass ? theme.glass.elevatedAlpha : 0.2}}; --glass-tab-a: {{theme.glass ? theme.glass.tabAlpha : 0.26}}; --glass-recessed-a: {{theme.glass ? theme.glass.recessedAlpha : 0.14}}; --glass-sat: {{theme.glass ? (theme.glass.satPct + '%') : '170%'}}; --glass-bright: {{theme.glass ? theme.glass.brightness : 1.06}}; --state-ok: {{theme.stateOk || '#186a43'}}; --state-warning: {{theme.stateWarning || '#7d4b06'}}; --state-error: {{theme.stateError || '#a62639'}};">
+  <div class="contain">
+    {{block 'header'}}
+    <header class="head_box">
+      <div class="music_title_box">
+        <img class="music_logo {{headerIcon && headerIcon.startsWith('image/platform/') ? 'platform-app-icon' : ''}}" src="{{pluResPath}}{{headerIcon || 'image/common/plugin.svg'}}" alt="" width="44" height="44">
+        <div class="heading-copy">
+          <h1 class="id_text">{{pageTitle || '点歌列表'}}</h1>
+          {{if subtitle}}<p class="day_text">{{subtitle}}</p>{{/if}}
+        </div>
+      </div>
+      {{block 'headerMeta'}}{{/block}}
+    </header>
+    {{/block}}
+    {{block 'content'}}{{/block}}
+    {{block 'footer'}}
+    {{set pluginVersion = branding && branding.version ? ('' + branding.version).trim().replace(/^[vV]+/, '') : ''}}
+    {{set hostVersion = branding && branding.hostVersion ? ('' + branding.hostVersion).trim().replace(/^[vV]+/, '') : ''}}
+    <footer class="music-footer footer-{{theme.footerTone || theme.tone || 'light'}}">
+      <div class="footer-group footer-brand">
+        <img class="footer-icon" src="{{pluResPath}}image/common/folia.svg" alt="" width="34" height="34">
+        <div class="footer-meta">
+          <span class="footer-label">MUSIC PLUGIN</span>
+          <div class="footer-name">
+            <span class="footer-title">{{branding.plugin}}</span>
+            {{if pluginVersion}}<span class="footer-version">v{{pluginVersion}}</span>{{/if}}
+          </div>
+        </div>
+      </div>
+      <span class="footer-sep" aria-hidden="true"></span>
+      <div class="footer-group footer-host">
+        {{if branding.hostIcon}}<img class="footer-icon host-icon" src="{{pluResPath}}{{branding.hostIcon}}" alt="" width="34" height="34">{{else if branding.isYunzai}}<img class="footer-icon host-icon" src="{{pluResPath}}image/common/yunzai.png" alt="" width="34" height="34">{{/if}}
+        <div class="footer-meta">
+          <span class="footer-label"><svg class="footer-power" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z"/></svg>POWERED BY</span>
+          <div class="footer-name">
+            <span class="footer-title">{{branding.host}}</span>
+            {{if hostVersion}}<span class="footer-version">v{{hostVersion}}</span>{{/if}}
+          </div>
+        </div>
+      </div>
+      <span class="footer-sep" aria-hidden="true"></span>
+      <div class="footer-group footer-author">
+        <img class="footer-icon author-avatar" src="{{pluResPath}}{{branding.authorAvatar || 'image/common/author-maimai.png'}}" alt="" width="34" height="34">
+        <div class="footer-meta">
+          <span class="footer-label">AUTHOR</span>
+          <div class="footer-name">
+            <span class="footer-title">{{branding.author || 'maimai'}}</span>
+          </div>
+        </div>
+      </div>
+    </footer>
+    {{/block}}
+  </div>
+</div>
+<script>
+(() => {
+  if (!window.CSS || !CSS.supports('backdrop-filter', 'url(#lg-test)') || /Firefox/i.test(navigator.userAgent)) return
+  const ns = 'http://www.w3.org/2000/svg'
+  const parsePx = v => { const n = Number.parseFloat(v); return Number.isFinite(n) ? n : 0 }
+  const cache = new Map()
+  let seq = 0
+
+  const BEZEL_N = 64
+  const bezelLUT = (() => {
+    const out = new Float32Array(BEZEL_N)
+    let peak = 0
+    for (let i = 0; i < BEZEL_N; i++) {
+      const t = i / (BEZEL_N - 1)
+      const surface = Math.pow(1 - Math.pow(1 - t, 4), 0.25)
+      const incident = Math.atan(Math.pow(1 - t, 3) / Math.pow(surface, 3))
+      const refracted = Math.asin(Math.sin(incident) / 1.5)
+      out[i] = Math.tan(incident - refracted) * (0.6 + surface)
+      if (out[i] > peak) peak = out[i]
+    }
+    for (let i = 0; i < BEZEL_N; i++) out[i] /= (peak || 1)
+    return out
+  })()
+  const sampleBezel = (u) => {
+    const pos = Math.max(0, Math.min(1, u)) * (BEZEL_N - 1)
+    const i0 = Math.floor(pos)
+    const i1 = Math.min(BEZEL_N - 1, i0 + 1)
+    return bezelLUT[i0] + (bezelLUT[i1] - bezelLUT[i0]) * (pos - i0)
+  }
+
+  const buildMap = (w, h, radii, rim, strength, isDark) => {
+    const key = `${w}x${h}:${radii.join(',')}:${rim}:${strength}:${isDark ? 1 : 0}`
+    if (cache.has(key)) return cache.get(key)
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    const img = ctx.createImageData(w, h)
+    const data = img.data
+    const rimCanvas = document.createElement('canvas')
+    rimCanvas.width = w
+    rimCanvas.height = h
+    const rimCtx = rimCanvas.getContext('2d')
+    const rimImg = rimCtx.createImageData(w, h)
+    const rimData = rimImg.data
+    const [tl, tr, br, bl] = radii.map(r => Math.min(r, w / 2, h / 2))
+    const maxOffset = strength * rim
+    const hx = w / 2
+    const hy = h / 2
+    const rimPeak = isDark ? 1.15 : 1.35
+    const rimSpread = isDark ? 1.35 : 1.75
+    const rimShine = isDark ? 0.42 : 0.28
+    const glowWidth = Math.min(rim, isDark ? 9 : 10)
+    const glowShine = isDark ? 0.075 : 0.055
+    const cutWidth = isDark ? 0.85 : 0.75
+    for (let y = 0; y < h; y++) {
+      const py = y + 0.5 - hy
+      const ay = Math.abs(py)
+      for (let x = 0; x < w; x++) {
+        const px = x + 0.5 - hx
+        const ax = Math.abs(px)
+        const rad = py < 0 ? (px < 0 ? tl : tr) : (px < 0 ? bl : br)
+        const bx = hx - rad
+        const by = hy - rad
+        const qx = ax - bx
+        const qy = ay - by
+        const outLen = Math.hypot(Math.max(qx, 0), Math.max(qy, 0))
+        const sdf = outLen + Math.min(Math.max(qx, qy), 0) - rad
+        const d = -sdf
+        let rVal = 128
+        let gVal = 128
+        const idx = (y * w + x) * 4
+        if (d >= -0.5 && d < rim) {
+          let nx = 0
+          let ny = 0
+          if (outLen > 0.001) {
+            nx = (Math.max(qx, 0) / outLen) * (px < 0 ? -1 : 1)
+            ny = (Math.max(qy, 0) / outLen) * (py < 0 ? -1 : 1)
+          } else if (qx > qy) {
+            nx = px < 0 ? -1 : 1
+          } else {
+            ny = py < 0 ? -1 : 1
+          }
+          if (d >= 0) {
+            const u = d / rim
+            // Hybrid Snell convex-squircle + kubai thick-slab edge fold for crisp optical bending in static screenshots
+            const bend = 0.58 * sampleBezel(u) + 0.42 * Math.pow(1 - u, 2.6)
+            const mag = maxOffset * bend
+            rVal = Math.max(0, Math.min(255, Math.round(128 - (nx * mag / maxOffset) * 127)))
+            gVal = Math.max(0, Math.min(255, Math.round(128 - (ny * mag / maxOffset) * 127)))
+          }
+          // Softened optical glass bevel: whisper-thin Fresnel cut + feathered directional specular bell + wide meniscus glow
+          const facing = Math.abs(nx + ny)
+          const cover = Math.max(0, Math.min(1, d + 0.5))
+          if (cover > 0 && d <= glowWidth) {
+            const facingNorm = Math.min(1, facing / 1.414)
+            const dirPower = Math.pow(facingNorm, 1.5)
+            const cutT = d <= cutWidth ? Math.max(0, 1 - Math.max(0, d) / cutWidth) * cover : 0
+            const cutAlpha = cutT * (isDark ? (0.22 - 0.14 * facingNorm) : (0.07 - 0.04 * facingNorm))
+            const distFromPeak = (Math.max(0, d) - rimPeak) / (rimSpread * (0.9 + 0.35 * facingNorm))
+            const bell = Math.exp(-distFromPeak * distFromPeak)
+            const specAlpha = d > 0.35 ? rimShine * dirPower * bell * cover : 0
+            const glowAlong = Math.max(0, d) / glowWidth
+            const meniscus = glowAlong < 1 ? glowShine * Math.pow(facingNorm, 1.15) * Math.pow(1 - glowAlong, 2.0) * cover : 0
+            const lightA = Math.min(0.56, specAlpha + meniscus)
+            const totalA = Math.min(1, cutAlpha + lightA * (1 - cutAlpha))
+            if (totalA > 0.002) {
+              const cutR = isDark ? 6 : 24
+              const cutG = isDark ? 10 : 36
+              const cutB = isDark ? 18 : 58
+              const coolMix = d < rimPeak ? 1 : 0
+              const lightR = isDark ? 244 : (coolMix ? 236 : 255)
+              const lightG = isDark ? 249 : (coolMix ? 246 : 255)
+              const lightB = 255
+              const wCut = cutAlpha / totalA
+              const wLight = 1 - wCut
+              rimData[idx] = Math.round(cutR * wCut + lightR * wLight)
+              rimData[idx + 1] = Math.round(cutG * wCut + lightG * wLight)
+              rimData[idx + 2] = Math.round(cutB * wCut + lightB * wLight)
+              rimData[idx + 3] = Math.round(totalA * 255)
+            }
+          }
+        }
+        data[idx] = rVal
+        data[idx + 1] = gVal
+        data[idx + 2] = 128
+        data[idx + 3] = 255
+      }
+    }
+    ctx.putImageData(img, 0, 0)
+    rimCtx.putImageData(rimImg, 0, 0)
+    const entry = { url: canvas.toDataURL('image/png'), rimUrl: rimCanvas.toDataURL('image/png'), maxOffset }
+    cache.set(key, entry)
+    return entry
+  }
+
+  const applyRimLens = () => {
+    const targets = document.querySelectorAll('.music_title_box, .header-meta-pill, .side-a-sleeve, .section-frame:not(.player-lyrics-poster), .help-poster-shell, .panel-notice, .panel-tip, .help-footnote, .list-pagination-standalone')
+    for (const el of targets) {
+      const w = Math.round(el.offsetWidth)
+      const h = Math.round(el.offsetHeight)
+      if (w < 32 || h < 32) continue
+      const cs = getComputedStyle(el)
+      const baseFilter = cs.backdropFilter && cs.backdropFilter !== 'none' ? cs.backdropFilter.replace(/\s*url\([^)]*\)/g, '').trim() : ''
+      if (!baseFilter) continue
+      const radii = [
+        Math.round(parsePx(cs.borderTopLeftRadius)),
+        Math.round(parsePx(cs.borderTopRightRadius)),
+        Math.round(parsePx(cs.borderBottomRightRadius)),
+        Math.round(parsePx(cs.borderBottomLeftRadius))
+      ]
+      const isDark = Boolean(el.closest('.theme-dark'))
+      const rim = Math.round(Math.max(8, Math.min(isDark ? 12 : 14, Math.min(w, h) / 6)))
+      const { url, rimUrl, maxOffset } = buildMap(w, h, radii, rim, isDark ? 0.24 : 0.28, isDark)
+      el.style.setProperty('--lg-rim', `url("${rimUrl}")`)
+      const id = `lg-rim-${++seq}`
+      const scaleG = Math.round(2 * maxOffset * 10) / 10
+      const svg = document.createElementNS(ns, 'svg')
+      svg.setAttribute('aria-hidden', 'true')
+      svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none;overflow:hidden;'
+      if (rim >= 10) {
+        const split = isDark ? 0.025 : 0.03
+        const scaleR = Math.round(scaleG * (1 + split) * 10) / 10
+        const scaleB = Math.round(scaleG * (1 - split) * 10) / 10
+        svg.innerHTML = `<defs><filter id="${id}" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">`
+          + `<feImage href="${url}" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/>`
+          + `<feDisplacementMap in="SourceGraphic" in2="map" scale="${scaleR}" xChannelSelector="R" yChannelSelector="G" result="dr"/>`
+          + `<feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>`
+          + `<feDisplacementMap in="SourceGraphic" in2="map" scale="${scaleG}" xChannelSelector="R" yChannelSelector="G" result="dg"/>`
+          + `<feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>`
+          + `<feDisplacementMap in="SourceGraphic" in2="map" scale="${scaleB}" xChannelSelector="R" yChannelSelector="G" result="db"/>`
+          + `<feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/>`
+          + `<feBlend in="r" in2="g" mode="screen" result="rg"/>`
+          + `<feBlend in="rg" in2="b" mode="screen"/>`
+          + `</filter></defs>`
+      } else {
+        svg.innerHTML = `<defs><filter id="${id}" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">`
+          + `<feImage href="${url}" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/>`
+          + `<feDisplacementMap in="SourceGraphic" in2="map" scale="${scaleG}" xChannelSelector="R" yChannelSelector="G"/>`
+          + `</filter></defs>`
+      }
+      document.body.appendChild(svg)
+      const combined = `${baseFilter} url(#${id})`
+      el.style.backdropFilter = combined
+      el.style.webkitBackdropFilter = combined
+    }
+  }
+
+  const applyCdSheen = () => {
+    const discs = document.querySelectorAll('.cd-disc.has-disc-label')
+    if (!discs.length) return
+    const sample = document.createElement('canvas')
+    sample.width = 16
+    sample.height = 16
+    const sCtx = sample.getContext('2d', { willReadFrequently: true })
+    if (!sCtx) return
+    for (const disc of discs) {
+      const img = disc.querySelector('img.cd-disc-label')
+      if (!img || !img.complete || !img.naturalWidth) continue
+      let pixels
+      try {
+        sCtx.clearRect(0, 0, 16, 16)
+        sCtx.drawImage(img, 0, 0, 16, 16)
+        pixels = sCtx.getImageData(0, 0, 16, 16).data
+      } catch {
+        continue
+      }
+      let lumSum = 0
+      let brightCnt = 0
+      let cnt = 0
+      let rSum = 0
+      let gSum = 0
+      let bSum = 0
+      let wSum = 0
+      // Sample the exposed right half of the CD (x = 7..15) so bright sky/white regions are caught accurately
+      for (let py = 0; py < 16; py++) {
+        for (let px = 7; px < 16; px++) {
+          const i = (py * 16 + px) * 4
+          if (pixels[i + 3] < 64) continue
+          const r = pixels[i]
+          const g = pixels[i + 1]
+          const b = pixels[i + 2]
+          const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+          lumSum += lum
+          if (lum > 0.78) brightCnt++
+          cnt++
+          const maxC = Math.max(r, g, b)
+          const minC = Math.min(r, g, b)
+          const sat = maxC > 0 ? (maxC - minC) / maxC : 0
+          const w = 0.15 + sat * sat * 2.5
+          rSum += r * w
+          gSum += g * w
+          bSum += b * w
+          wSum += w
+        }
+      }
+      if (!cnt) continue
+      const avgLum = lumSum / cnt
+      const brightRatio = brightCnt / cnt
+      const cr = Math.round(rSum / (wSum || 1))
+      const cg = Math.round(gSum / (wSum || 1))
+      const cb = Math.round(bSum / (wSum || 1))
+      const mix = (c, target, t) => Math.round(c + (target - c) * t)
+      if (avgLum > 0.66 || brightRatio > 0.28) {
+        // Bright/white exposed area: disable reflection completely to avoid white blobs
+        disc.style.setProperty('--cd-sheen-a', '0')
+        disc.style.setProperty('--cd-prism-a', '0.05')
+      } else if (avgLum > 0.42) {
+        // Mid-tone artwork: subtle cover-tinted satin reflection via soft-light
+        const c1 = `${mix(cr, 255, 0.26)} ${mix(cg, 255, 0.26)} ${mix(cb, 255, 0.26)}`
+        const c2 = `${mix(cr, 255, 0.16)} ${mix(cg, 255, 0.16)} ${mix(cb, 255, 0.16)}`
+        disc.style.setProperty('--cd-sheen-c1', c1)
+        disc.style.setProperty('--cd-sheen-c2', c2)
+        disc.style.setProperty('--cd-sheen-a', '0.36')
+        disc.style.setProperty('--cd-sheen-blend', 'soft-light')
+        disc.style.setProperty('--cd-prism-a', '0.1')
+      } else {
+        // Dark artwork: cover-hue tinted reflection (never flat white glare)
+        const c1 = `${mix(cr, 255, 0.44)} ${mix(cg, 255, 0.44)} ${mix(cb, 255, 0.44)}`
+        const c2 = `${mix(cr, 255, 0.3)} ${mix(cg, 255, 0.3)} ${mix(cb, 255, 0.3)}`
+        disc.style.setProperty('--cd-sheen-c1', c1)
+        disc.style.setProperty('--cd-sheen-c2', c2)
+        disc.style.setProperty('--cd-sheen-a', '0.32')
+        disc.style.setProperty('--cd-sheen-blend', 'screen')
+        disc.style.setProperty('--cd-prism-a', '0.16')
+      }
+    }
+  }
+
+  const runOptical = () => {
+    applyRimLens()
+    applyCdSheen()
+  }
+
+  if (document.readyState === 'complete') runOptical()
+  else window.addEventListener('load', runOptical, { once: true })
+})()
+</script>
+{{/block}}

@@ -1,0 +1,1716 @@
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  src: url("../../font/HarmonyOS_Sans_SC.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "DisplayTitle";
+  src: url("../../font/JingNanBoBoHei.ttf");
+  font-display: block;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  width: 680px;
+  font-family: "HarmonyOS Sans SC", "HarmonyOS Sans", sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #161a22;
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transform: scale(1.5);
+  transform-origin: 0 0;
+}
+
+h1, h2, h3 { font-weight: 700; }
+
+.icon-definitions {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icon-definitions * {
+  vector-effect: non-scaling-stroke;
+}
+
+/* === DYNAMIC COLOR-EXTRACTED CANVAS + DUAL-POLARITY 6-LAYER LIQUID GLASS === */
+.container {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  width: 680px;
+  border-radius: 30px;
+  border: 0;
+  background-color: var(--page-bg, #709182);
+  background-image:
+    var(--page-bridge, none),
+    var(--page-flow, none),
+    linear-gradient(
+      180deg in oklab,
+      var(--page-bg, #709182) 0%,
+      color-mix(in oklab, var(--page-bg, #709182) 52%, var(--page-secondary, var(--page-end, #5c7a6d))) 26%,
+      var(--page-secondary, var(--page-end, #5c7a6d)) 54%,
+      color-mix(in oklab, var(--page-secondary, var(--page-end, #5c7a6d)) 46%, var(--page-end, #5c7a6d)) 78%,
+      var(--page-end, #5c7a6d) 100%
+    );
+  background-size: 100% 560px, 100% 100%, 100% 100%;
+  background-position: top center, center, center;
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 26%);
+
+  --font-display: "DisplayTitle", "HarmonyOS Sans SC", "HarmonyOS Sans", sans-serif;
+  --font-ui: "HarmonyOS Sans SC", "HarmonyOS Sans", sans-serif;
+  --font-body: "HarmonyOS Sans SC", "HarmonyOS Sans", "PingFang SC", "Hiragino Sans GB", sans-serif;
+
+  /* Semantic icon hues */
+  --tone-sky: #0284c7;
+  --tone-mint: #059669;
+  --tone-amber: #d97706;
+  --tone-violet: #7c3aed;
+  --tone-rose: #e11d48;
+}
+
+/* Top unblurred artwork showcase smoothly melting into full-height ambient backdrop */
+.container::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 460px;
+  z-index: 0;
+  background-image: var(--background-image, none);
+  background-size: cover;
+  background-position: center top;
+  opacity: 1;
+  mask-image: linear-gradient(180deg, #000 0%, #000 26%, rgb(0 0 0 / 88%) 40%, rgb(0 0 0 / 64%) 54%, rgb(0 0 0 / 38%) 68%, rgb(0 0 0 / 17%) 80%, rgb(0 0 0 / 5%) 91%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 26%, rgb(0 0 0 / 88%) 40%, rgb(0 0 0 / 64%) 54%, rgb(0 0 0 / 38%) 68%, rgb(0 0 0 / 17%) 80%, rgb(0 0 0 / 5%) 91%, transparent 100%);
+  pointer-events: none;
+}
+
+/* Soft uniform atmospheric veil grounding the lower canvas without edge halos */
+.container::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(180deg, transparent 58%, rgb(255 255 255 / 6%) 100%);
+  pointer-events: none;
+}
+
+.theme-dark.container::after {
+  background: linear-gradient(180deg, transparent 54%, rgb(0 0 0 / 12%) 100%);
+}
+
+/* === LIGHT POLARITY LIQUID GLASS (clear refractive slab with crisp legibility) === */
+.theme-light {
+  color: rgb(16 18 24 / 92%);
+
+  --ink-primary: rgb(16 18 24 / 92%);
+  --ink-secondary: rgb(42 46 56 / 82%);
+  --ink-muted: rgb(42 46 58 / 80%);
+  --ink-accent: var(--accent-extracted, #1f4d42);
+  --ink-detail: var(--detail-extracted, #2d5568);
+
+  --glass-frame-bg: rgb(255 255 255 / calc(var(--glass-frame-a, 0.10) * 100%));
+  --glass-card-bg: rgb(255 255 255 / calc(var(--glass-card-a, 0.16) * 100%));
+  --glass-elevated-bg: rgb(255 255 255 / calc(var(--glass-elevated-a, 0.22) * 100%));
+  --glass-tab-bg: rgb(255 255 255 / calc(var(--glass-tab-a, 0.28) * 100%));
+  --glass-recessed-bg: rgb(15 23 42 / 4.5%);
+  --surface-plaque-bg: var(--glass-elevated-bg);
+  --surface-panel-bg: var(--glass-card-bg);
+  --surface-card-bg: var(--glass-elevated-bg);
+  --surface-border: transparent;
+  --surface-border-soft: transparent;
+  --hairline: rgb(16 20 28 / 11%);
+
+  --glass-blur-frame: blur(2.5px) saturate(var(--glass-sat, 174%)) brightness(var(--glass-bright, 1.05));
+  --glass-blur-card: blur(2px) saturate(var(--glass-sat, 172%)) brightness(var(--glass-bright, 1.045));
+  --glass-blur-pill: blur(2px) saturate(var(--glass-sat, 180%)) brightness(var(--glass-bright, 1.06));
+
+  --glass-border: rgb(255 255 255 / 42%);
+  --glass-border-card: rgb(255 255 255 / 32%);
+  --glass-sheen:
+    radial-gradient(ellipse 68% 48% at 14% 0%, rgb(255 255 255 / 26%) 0%, rgb(255 255 255 / 6%) 40%, transparent 64%),
+    linear-gradient(174deg, rgb(255 255 255 / 12%) 0%, rgb(255 255 255 / 0%) 34%, rgb(255 255 255 / 0%) 74%, rgb(15 23 42 / 3.5%) 100%);
+  --glass-sheen-soft:
+    radial-gradient(ellipse 62% 46% at 16% 0%, rgb(255 255 255 / 18%) 0%, transparent 58%),
+    linear-gradient(176deg, rgb(255 255 255 / 8%) 0%, rgb(255 255 255 / 0%) 45%, rgb(15 23 42 / 2.5%) 100%);
+  --glass-bevel:
+    inset 1.5px 1.5px 1px -1px rgb(255 255 255 / 92%),
+    inset -1.5px -1.5px 1px -1px rgb(255 255 255 / 50%),
+    inset 0 0 0 0.5px rgb(255 255 255 / 30%),
+    inset 0 8px 18px -12px rgb(255 255 255 / 28%),
+    inset 0 -8px 16px -12px rgb(15 23 42 / 7%),
+    0 0 0 0.5px rgb(15 23 42 / 8%),
+    0 6px 24px rgb(15 23 42 / 8%);
+  --glass-bevel-card:
+    inset 1px 1px 0.75px -0.5px rgb(255 255 255 / 78%),
+    inset -1px -1px 0.75px -0.5px rgb(255 255 255 / 38%),
+    inset 0 0 0 0.5px rgb(255 255 255 / 26%),
+    0 0 0 0.5px rgb(15 23 42 / 5.5%),
+    0 3px 12px -4px rgb(15 23 42 / 6.5%);
+  --glass-sheen-bar:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgb(255 255 255 / 18%) 0%, transparent 64%);
+  --glass-sheen-badge:
+    linear-gradient(180deg, rgb(255 255 255 / 16%) 0%, rgb(255 255 255 / 2%) 52%, transparent 100%);
+  --glass-bevel-bar:
+    inset 0 1.5px 2px -0.5px rgb(255 255 255 / 72%),
+    inset 1.5px 0 2px -0.75px rgb(255 255 255 / 42%),
+    inset -1.5px 0 2px -0.75px rgb(255 255 255 / 42%),
+    inset 0 -1.5px 2px -0.5px rgb(0 0 0 / 8%),
+    0 0.5px 1.5px rgb(0 0 0 / 8%),
+    0 4px 12px -4px rgb(0 0 0 / 9%);
+  --glass-bevel-badge:
+    inset 0 1.5px 1.75px -0.5px rgb(255 255 255 / 80%),
+    inset 1.5px 0 1.75px -0.75px rgb(255 255 255 / 48%),
+    inset -1.5px 0 1.75px -0.75px rgb(255 255 255 / 48%),
+    inset 0 -1.5px 1.75px -0.5px rgb(0 0 0 / 10%),
+    0 0.5px 1.5px rgb(0 0 0 / 10%),
+    0 2px 6px -1px rgb(0 0 0 / 11%);
+  --surface-shadow: var(--glass-bevel);
+  --surface-shadow-card: var(--glass-bevel-card);
+
+  --cmd-bg: color-mix(in srgb, var(--ink-accent) 11%, rgb(255 255 255 / 52%));
+  --cmd-border: transparent;
+  --cmd-ink: var(--ink-accent);
+  --pill-bg: rgb(255 255 255 / 48%);
+  --cover-ring: rgb(255 255 255 / 78%);
+  --cover-opaque-base: #eef2f7;
+
+  --tone-sky: #0369a1;
+  --tone-mint: #047857;
+  --tone-amber: #b45309;
+  --tone-violet: #6d28d9;
+  --tone-rose: #be123c;
+}
+
+/* === DARK POLARITY LIQUID GLASS (deep neutral obsidian refractive slab) === */
+.theme-dark {
+  color: rgb(248 250 255 / 94%);
+
+  --ink-primary: rgb(248 250 255 / 94%);
+  --ink-secondary: rgb(235 237 245 / 78%);
+  --ink-muted: rgb(230 234 244 / 75%);
+  --ink-accent: var(--accent-extracted, #8fd3ff);
+  --ink-detail: var(--detail-extracted, #c4d7f5);
+
+  --glass-frame-bg: rgb(20 20 24 / calc(var(--glass-frame-a, 0.20) * 100%));
+  --glass-card-bg: rgb(20 20 24 / calc(var(--glass-card-a, 0.26) * 100%));
+  --glass-elevated-bg: rgb(26 26 32 / calc(var(--glass-elevated-a, 0.34) * 100%));
+  --glass-tab-bg: rgb(28 28 36 / calc(var(--glass-tab-a, 0.38) * 100%));
+  --glass-recessed-bg: rgb(255 255 255 / 6%);
+  --surface-plaque-bg: var(--glass-elevated-bg);
+  --surface-panel-bg: var(--glass-card-bg);
+  --surface-card-bg: var(--glass-elevated-bg);
+  --surface-border: transparent;
+  --surface-border-soft: transparent;
+  --hairline: rgb(255 255 255 / 12%);
+
+  --glass-blur-frame: blur(2px) saturate(var(--glass-sat, 182%)) contrast(1.04) brightness(var(--glass-bright, 0.86));
+  --glass-blur-card: blur(2px) saturate(var(--glass-sat, 180%)) contrast(1.03) brightness(var(--glass-bright, 0.86));
+  --glass-blur-pill: blur(2px) saturate(var(--glass-sat, 186%)) contrast(1.04) brightness(var(--glass-bright, 0.88));
+
+  --glass-border: rgb(255 255 255 / 22%);
+  --glass-border-card: rgb(255 255 255 / 15%);
+  --glass-sheen:
+    radial-gradient(ellipse 58% 36% at 14% 0%, rgb(255 255 255 / 14%) 0%, rgb(255 255 255 / 3%) 42%, transparent 64%),
+    linear-gradient(174deg, rgb(255 255 255 / 10%) 0%, rgb(255 255 255 / 0%) 26%, rgb(255 255 255 / 0%) 76%, rgb(0 0 0 / 5%) 100%);
+  --glass-sheen-soft:
+    radial-gradient(ellipse 54% 34% at 16% 0%, rgb(255 255 255 / 10%) 0%, transparent 60%),
+    linear-gradient(176deg, rgb(255 255 255 / 7%) 0%, rgb(255 255 255 / 0%) 28%, rgb(255 255 255 / 0%) 78%, rgb(0 0 0 / 4%) 100%);
+  --glass-bevel:
+    inset 1.5px 1.5px 1px -0.5px rgb(255 255 255 / 28%),
+    inset -1.5px -1.5px 1px -0.5px rgb(255 255 255 / 9%),
+    inset 0 0 0 0.75px rgb(255 255 255 / 11%),
+    inset 0 6px 16px -10px rgb(255 255 255 / 12%),
+    inset 0 -10px 20px -10px rgb(0 0 0 / 42%),
+    0 0 0 0.5px rgb(0 0 0 / 34%),
+    0 14px 30px -10px rgb(0 0 0 / 44%);
+  --glass-bevel-card:
+    inset 1px 1px 0.75px -0.5px rgb(255 255 255 / 20%),
+    inset -1px -1px 0.75px -0.5px rgb(255 255 255 / 7%),
+    inset 0 0 0 0.75px rgb(255 255 255 / 9%),
+    0 5px 14px -5px rgb(0 0 0 / 30%);
+  --glass-sheen-bar:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgb(255 255 255 / 9%) 0%, transparent 64%);
+  --glass-sheen-badge:
+    linear-gradient(180deg, rgb(255 255 255 / 9%) 0%, rgb(255 255 255 / 1.5%) 52%, transparent 100%);
+  --glass-bevel-bar:
+    inset 0 1.5px 2px -0.5px rgb(255 255 255 / 24%),
+    inset 1.5px 0 2px -0.75px rgb(255 255 255 / 14%),
+    inset -1.5px 0 2px -0.75px rgb(255 255 255 / 14%),
+    inset 0 -1.5px 2px -0.5px rgb(0 0 0 / 34%),
+    0 0.5px 1.75px rgb(0 0 0 / 34%),
+    0 6px 16px -6px rgb(0 0 0 / 30%);
+  --glass-bevel-badge:
+    inset 0 1.5px 1.75px -0.5px rgb(255 255 255 / 30%),
+    inset 1.5px 0 1.75px -0.75px rgb(255 255 255 / 18%),
+    inset -1.5px 0 1.75px -0.75px rgb(255 255 255 / 18%),
+    inset 0 -1.5px 1.75px -0.5px rgb(0 0 0 / 36%),
+    0 0.5px 1.75px rgb(0 0 0 / 34%),
+    0 2px 6px -1px rgb(0 0 0 / 34%);
+  --surface-shadow: var(--glass-bevel);
+  --surface-shadow-card: var(--glass-bevel-card);
+
+  --cmd-bg: color-mix(in srgb, var(--ink-accent) 18%, rgb(255 255 255 / 10%));
+  --cmd-border: transparent;
+  --cmd-ink: #ffffff;
+  --pill-bg: rgb(255 255 255 / 14%);
+  --cover-ring: rgb(255 255 255 / 36%);
+  --cover-opaque-base: #1b2231;
+
+  --tone-sky: #60c5ff;
+  --tone-mint: #5de8b0;
+  --tone-amber: #fbbf24;
+  --tone-violet: #c4a5ff;
+  --tone-rose: #fb7185;
+}
+
+@supports (corner-shape: superellipse(1.25)) {
+  .container,
+  .music_title_box,
+  .section-frame,
+  .side-a-sleeve,
+  .help-poster-shell,
+  .panel-notice,
+  .panel-tip,
+  .help-footnote,
+  .track-card,
+  .help-step-card,
+  .help-ctrl-card,
+  .help-diag-card,
+  .settings-switch-bar,
+  .choice,
+  .pref-card,
+  .summary-tile,
+  .status-row {
+    corner-shape: superellipse(1.25);
+  }
+  .cd-disc,
+  .header-meta-pill {
+    corner-shape: round;
+  }
+}
+
+/* Offline PNG cards ignore host Windows transparency toggle; keep forced-colors accessibility fallback */
+@media (forced-colors: active) {
+  .theme-light {
+    --glass-frame-bg: #f6f7f9;
+    --glass-card-bg: #f9fafb;
+    --glass-elevated-bg: #ffffff;
+    --glass-tab-bg: #ffffff;
+  }
+  .theme-dark {
+    --glass-frame-bg: #16181f;
+    --glass-card-bg: #1b1e27;
+    --glass-elevated-bg: #222631;
+    --glass-tab-bg: #272b37;
+  }
+  .section-frame,
+  .side-a-sleeve,
+  .help-poster-shell,
+  .music_title_box,
+  .header-meta-pill {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+.contain {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 34px 26px 24px;
+}
+
+.now-playing .contain {
+  padding: 20px 26px 24px;
+}
+
+/* === SHARED LIQUID GLASS SURFACES (iOS 26 directional caustic rim + Snell bezel lens) === */
+.music_title_box,
+.header-meta-pill,
+.section-frame,
+.side-a-sleeve,
+.panel-notice,
+.panel-tip,
+.list-pagination-standalone,
+.help-footnote {
+  position: relative;
+  border: 0;
+  box-shadow: var(--glass-bevel);
+}
+
+.music_title_box,
+.header-meta-pill,
+.section-frame:not(.player-lyrics-poster),
+.side-a-sleeve,
+.panel-notice,
+.panel-tip,
+.list-pagination-standalone,
+.help-footnote {
+  overflow: clip;
+}
+
+/* iOS 26.1 .glassEffect() pixel-accurate directional rim light strictly inside slab (2x HiDPI canvas superellipse SDF in music.html) */
+.music_title_box::before,
+.header-meta-pill::before,
+.section-frame:not(.player-lyrics-poster)::before,
+.side-a-sleeve::before,
+.panel-notice::before,
+.panel-tip::before,
+.help-footnote::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  corner-shape: inherit;
+  pointer-events: none;
+  background: var(--lg-rim, none) 0 0 / 100% 100% no-repeat;
+}
+
+.section-frame {
+  background: var(--glass-sheen), var(--glass-frame-bg);
+  backdrop-filter: var(--glass-blur-frame);
+  -webkit-backdrop-filter: var(--glass-blur-frame);
+}
+
+.music_title_box,
+.header-meta-pill {
+  background: var(--glass-sheen), var(--glass-elevated-bg);
+  backdrop-filter: var(--glass-blur-pill);
+  -webkit-backdrop-filter: var(--glass-blur-pill);
+}
+
+.panel-notice,
+.panel-tip {
+  background: var(--glass-sheen-soft), var(--glass-card-bg);
+  backdrop-filter: var(--glass-blur-card);
+  -webkit-backdrop-filter: var(--glass-blur-card);
+  box-shadow: var(--glass-bevel-card);
+}
+
+.side-a-sleeve {
+  background: var(--glass-sheen), var(--glass-card-bg);
+  backdrop-filter: var(--glass-blur-card);
+  -webkit-backdrop-filter: var(--glass-blur-card);
+}
+
+/* === SHARED HEADER === */
+.head_box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 34px;
+}
+
+/* Refractive title plaque (concentric 11px icon + 10px pad = 21px) */
+.music_title_box {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  flex-shrink: 0;
+  min-width: 0;
+  width: fit-content;
+  max-width: 292px;
+  padding: 10px 16px 10px 10px;
+  border-radius: 21px;
+}
+
+.music_logo {
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 16%));
+}
+
+.platform-app-icon {
+  border-radius: 11px;
+  object-fit: cover;
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+
+.theme-dark .platform-app-icon {
+  outline-color: oklch(1 0 0 / 0.1);
+}
+
+.heading-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.id_text {
+  font-family: var(--font-display);
+  font-size: 25px;
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+  color: var(--ink-accent);
+  white-space: nowrap;
+}
+
+.day_text {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-detail);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Right-side refractive meta pill */
+.header-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 296px;
+  padding: 9px 14px;
+  border-radius: 9999px;
+}
+
+.search-pill {
+  flex: 0 1 auto;
+  max-width: 310px;
+  padding-inline-start: 12px;
+}
+
+.header-meta-pill svg {
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--ink-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.header-meta-pill svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.meta-pill-label {
+  flex-shrink: 0;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.meta-pill-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta-pill-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ink-accent);
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.meta-pill-action {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  flex-shrink: 0;
+  color: var(--ink-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.meta-pill-action .help-cmd-arg {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-detail);
+  padding: 0 1px 1px;
+  border-bottom: 1.5px dashed color-mix(in srgb, var(--ink-detail) 56%, transparent);
+}
+
+/* === SECTION HEADER (A+E HYBRID: EMBEDDED HEADER + ACCENT BAR) + LIQUID GLASS FRAME === */
+.section-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.section-tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding-bottom: 11px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink-primary) 10%, transparent);
+}
+
+.section-tab-title {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 7px;
+  font-family: var(--font-ui);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: color-mix(in oklch, var(--ink-accent) 56%, var(--ink-primary));
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.section-tab-icon {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--ink-accent);
+  transform: translateY(-0.5px);
+}
+
+.section-tab-icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.section-tab-meta {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-detail);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+
+.section-frame {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  border-radius: 26px;
+  padding: 12px;
+}
+
+/* Shared Command Chip (borderless soft glass tint) */
+.cmd-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 0;
+  background: var(--cmd-bg);
+  color: var(--cmd-ink);
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* === LIST VIEW: FEATURED #1 ALBUM + OPTICAL DISC HERO === */
+.side-a-sleeve {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr) auto;
+  align-items: center;
+  border-radius: 26px;
+  min-height: 132px;
+  padding: 15px 20px 15px 16px;
+  gap: 16px;
+}
+
+.side-a-sleeve.side-a-no-cover {
+  grid-template-columns: 166px minmax(0, 1fr) auto;
+  min-height: 126px;
+  padding: 15px 20px 15px 16px;
+  gap: 16px;
+}
+
+.side-a-vinyl {
+  position: relative;
+  width: 178px;
+  height: 106px;
+  flex-shrink: 0;
+}
+
+.side-a-no-cover .side-a-vinyl {
+  width: 166px;
+  height: 98px;
+}
+
+/* === REAL PHYSICAL COMPACT DISC (CLEAN METALLIC SILVER + SLIM POLYCARBONATE EDGE + CLEAN HUB) === */
+.cd-disc {
+  position: absolute;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    /* Clean inner clamping margin + ultra-thin polycarbonate outer edge */
+    radial-gradient(
+      circle closest-side at 50% 50%,
+      rgb(214 222 234 / 58%) 0 29%,
+      rgb(241 245 249 / 66%) 29% 35.5%,
+      transparent 36% 98.4%,
+      rgb(30 41 59 / 28%) 98.6% 100%
+    ),
+    /* Bright brushed aluminum silver metal face (crisp cool metallic sheen, never muddy dark or flat white) */
+    conic-gradient(
+      from 28deg at 50% 50%,
+      #bec8d6 0%,
+      #d8e0ea 9%,
+      #edf2f7 15%,
+      #cadfed 20%,
+      #cae4dc 24%,
+      #e5dcc8 28%,
+      #dacde1 32%,
+      #ccd4e0 38%,
+      #b4bfce 47%,
+      #d1dae5 55%,
+      #eaf0f6 62%,
+      #c6dcec 68%,
+      #c7e2da 72%,
+      #e2d8c5 76%,
+      #d6c8dc 80%,
+      #c6cfd9 87%,
+      #b6c1cf 94%,
+      #bec8d6 100%
+    );
+  /* Hollow spindle hole (0-14%) + translucent polycarbonate hub (14.5-29%) + metallic disc (29.5%+) */
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 14%, rgb(0 0 0 / 64%) 14.5% 29%, #000 29.5%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 14%, rgb(0 0 0 / 64%) 14.5% 29%, #000 29.5%);
+  filter: drop-shadow(0 5px 10px rgb(15 23 42 / 22%)) drop-shadow(0 1px 2px rgb(15 23 42 / 14%));
+}
+
+.side-a-disc {
+  top: 4px;
+  right: 0;
+  width: 98px;
+  height: 98px;
+}
+
+.side-a-vinyl.is-transparent-cover .side-a-disc {
+  clip-path: inset(0 0 0 24px);
+}
+
+.side-a-no-cover .side-a-disc {
+  top: 3px;
+  width: 92px;
+  height: 92px;
+}
+
+.side-a-no-cover .side-a-vinyl.is-transparent-cover .side-a-disc {
+  clip-path: inset(0 0 0 22px);
+}
+
+.cd-disc-mini {
+  filter: drop-shadow(0 3px 6px rgb(15 23 42 / 22%)) drop-shadow(0 1px 2px rgb(15 23 42 / 14%));
+}
+
+/* Opposing metallic bow-tie optical diffraction flare (clean restrained silver shimmer) */
+.cd-disc::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 18deg at 50% 50%,
+    transparent 0deg 14deg,
+    rgb(241 245 249 / 44%) 26deg,
+    rgb(147 197 253 / 30%) 38deg,
+    rgb(167 243 208 / 22%) 50deg,
+    rgb(249 168 212 / 22%) 62deg,
+    transparent 78deg 196deg,
+    rgb(241 245 249 / 38%) 208deg,
+    rgb(147 197 253 / 26%) 220deg,
+    rgb(167 243 208 / 20%) 232deg,
+    rgb(249 168 212 / 20%) 244deg,
+    transparent 260deg 360deg
+  );
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 36%, #000 38% 96%, transparent 98.5%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 36%, #000 38% 96%, transparent 98.5%);
+  mix-blend-mode: screen;
+  opacity: 0.44;
+}
+
+/* Silk-screened album print reaching cleanly near the slim polycarbonate outer edge */
+.cd-disc-label {
+  position: absolute;
+  inset: 0.5%;
+  z-index: 1;
+  width: 99%;
+  height: 99%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+  opacity: 0.96;
+  filter: saturate(1.03) contrast(1.03);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 35.5%, #000 37% 98.6%, transparent 99.6%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 35.5%, #000 37% 98.6%, transparent 99.6%);
+}
+
+/* On printed retail discs, keep optical sheen delicate near inner mirror-band & outer bevel */
+.cd-disc.has-disc-label::before {
+  opacity: var(--cd-prism-a, 0.14);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 35%, rgb(0 0 0 / 68%) 37% 43%, rgb(0 0 0 / 16%) 56% 95%, rgb(0 0 0 / 56%) 97.5% 99.4%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 35%, rgb(0 0 0 / 68%) 37% 43%, rgb(0 0 0 / 16%) 56% 95%, rgb(0 0 0 / 56%) 97.5% 99.4%, transparent 100%);
+}
+
+/* Transparent logos/wordmarks silk-screened onto bright aluminum CD surface: preserve artwork & metallic sheen */
+.cd-disc.is-transparent-disc .cd-disc-label {
+  object-fit: contain;
+  padding: 12%;
+  opacity: 0.94;
+  filter: drop-shadow(0 0.5px 1px rgb(255 255 255 / 32%));
+}
+
+.cd-disc.is-transparent-disc.has-disc-label::before {
+  opacity: var(--cd-prism-a, 0.24);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 35%, rgb(0 0 0 / 74%) 37% 44%, rgb(0 0 0 / 34%) 56% 95%, rgb(0 0 0 / 64%) 97.5% 99.4%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 35%, rgb(0 0 0 / 74%) 37% 44%, rgb(0 0 0 / 34%) 56% 95%, rgb(0 0 0 / 64%) 97.5% 99.4%, transparent 100%);
+}
+
+/* Slim realistic polycarbonate rim (single fine outer refractive edge + hair-thin highlight) */
+.cd-disc-sheen {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 0.5px rgb(15 23 42 / 34%),
+    inset 0 0 0 1px rgb(255 255 255 / 44%);
+}
+
+.cd-disc-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 68% 42% at 68% 18%, rgb(var(--cd-sheen-c1, 241 245 249) / 34%) 0%, transparent 56%),
+    conic-gradient(
+      from 24deg at 50% 50%,
+      rgb(var(--cd-sheen-c1, 241 245 249) / 28%) 0deg 16deg,
+      transparent 42deg 148deg,
+      rgb(var(--cd-sheen-c2, 226 232 240) / 22%) 176deg 194deg,
+      transparent 222deg 360deg
+    );
+  opacity: var(--cd-sheen-a, 0.32);
+  mix-blend-mode: var(--cd-sheen-blend, screen);
+}
+
+/* Printed covers keep a subtle directional lacquer reflection without washing artwork */
+.cd-disc.has-disc-label .cd-disc-sheen::after {
+  opacity: var(--cd-sheen-a, 0.12);
+  mix-blend-mode: var(--cd-sheen-blend, soft-light);
+}
+
+.cd-disc-mini .cd-disc-sheen {
+  box-shadow:
+    inset 0 0 0 0.5px rgb(15 23 42 / 30%),
+    inset 0 0 0 0.85px rgb(255 255 255 / 40%);
+}
+
+/* Clean polycarbonate clamping hub: crisp spindle hole edge + translucent clear ring + fine outer seam (no cluttered rings) */
+.cd-disc-ring {
+  display: block;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  width: 38%;
+  height: 38%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent 0 36%,
+    rgb(15 23 42 / 40%) 36.5% 38.8%,
+    rgb(241 245 249 / 46%) 39.2% 41.8%,
+    rgb(148 163 184 / 16%) 42.5% 76%,
+    rgb(241 245 249 / 24%) 77% 80.5%,
+    rgb(148 163 184 / 18%) 81.5% 94.5%,
+    rgb(15 23 42 / 32%) 95.5% 98.5%,
+    rgb(255 255 255 / 34%) 98.8% 100%
+  );
+}
+
+.cd-disc-mini .cd-disc-ring {
+  width: 41%;
+  height: 41%;
+}
+
+/* Grounded Digipak sleeve cast shadow landing RIGHT along the visible cover seam */
+.cd-disc::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgb(15 23 42 / 28%) 0 24.5%,
+    rgb(15 23 42 / 15%) 27%,
+    rgb(15 23 42 / 5%) 31%,
+    transparent 36%
+  );
+}
+
+.cd-disc-mini::after {
+  background: linear-gradient(
+    90deg,
+    rgb(15 23 42 / 22%) 0 43.5%,
+    rgb(15 23 42 / 11%) 46.5%,
+    rgb(15 23 42 / 4%) 50%,
+    transparent 54%
+  );
+}
+
+/* === REALISTIC TRANSPARENT CRYSTAL POLYCARBONATE CD JEWEL CASE === */
+.cover-wrap {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  background-image: linear-gradient(
+    148deg,
+    rgb(255 255 255 / 42%) 0%,
+    rgb(240 245 252 / 22%) 56%,
+    rgb(225 233 244 / 30%) 100%
+  );
+}
+
+.theme-dark .cover-wrap {
+  background-image: linear-gradient(
+    148deg,
+    rgb(255 255 255 / 22%) 0%,
+    rgb(232 240 250 / 11%) 56%,
+    rgb(24 32 46 / 16%) 100%
+  );
+}
+
+.side-a-cover {
+  position: relative;
+  z-index: 1;
+  width: 104px;
+  height: 104px;
+  margin-top: 1px;
+  border-radius: 3.5px;
+  outline: 1px solid oklch(0 0 0 / 0.16);
+  outline-offset: -1px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 52%),
+    inset -1px 0 0 rgb(0 0 0 / 26%),
+    inset 0 -1px 0 rgb(0 0 0 / 22%),
+    4px 0 10px -2px rgb(8 14 26 / 42%),
+    0 9px 18px -4px rgb(8 14 26 / 32%),
+    0 2px 5px rgb(8 14 26 / 18%);
+}
+
+.theme-dark .side-a-cover {
+  outline-color: oklch(1 0 0 / 0.14);
+}
+
+.side-a-no-cover .side-a-cover {
+  width: 96px;
+  height: 96px;
+  border-radius: 3.5px;
+}
+
+/* Physical Digipak spine crease + satin sleeve sheen (clean over opaque art & translucent crystal over transparent covers) */
+.side-a-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(255 255 255 / 44%) 0 1px,
+      rgb(255 255 255 / 12%) 1px 6.5px,
+      rgb(15 23 42 / 7%) 7.5px 9px,
+      rgb(15 23 42 / 26%) 9.2px 10.4px,
+      rgb(255 255 255 / 44%) 10.6px 11.8px,
+      rgb(15 23 42 / 8%) 12.2px 14px,
+      transparent 17px
+    ),
+    linear-gradient(90deg, transparent 96%, rgb(255 255 255 / 22%) 98.5%, rgb(15 23 42 / 16%) 100%),
+    linear-gradient(122deg, rgb(255 255 255 / 14%) 0%, transparent 42%, rgb(15 23 42 / 7%) 100%);
+}
+
+.icon {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.cover-wrap.is-transparent-cover {
+  background-image: linear-gradient(
+    155deg,
+    rgb(255 255 255 / 54%) 0%,
+    rgb(242 246 252 / 34%) 55%,
+    rgb(225 232 242 / 42%) 100%
+  );
+}
+
+.theme-dark .cover-wrap.is-transparent-cover {
+  background-image: linear-gradient(
+    155deg,
+    rgb(238 244 252 / 58%) 0%,
+    rgb(218 228 242 / 40%) 55%,
+    rgb(196 208 226 / 46%) 100%
+  );
+}
+
+.side-a-cover.is-transparent-cover .icon {
+  object-fit: contain;
+  padding: 10% 10% 10% 18%;
+  filter: drop-shadow(0 1px 2.5px rgb(15 23 42 / 14%));
+}
+
+.theme-dark .side-a-cover.is-transparent-cover .icon {
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 32%));
+}
+
+.side-a-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.side-a-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.side-a-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Signature pastel index corner tab (flush on album sleeve bottom-right) */
+.track-sticker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--track-color, #d6f8bf);
+  color: #161a22;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow:
+    inset 0.75px 0.75px 0 rgb(255 255 255 / 58%),
+    -1px -1px 4px rgb(0 0 0 / 18%);
+}
+
+.side-a-sticker {
+  position: absolute;
+  z-index: 3;
+  right: 74px;
+  bottom: 1px;
+  min-width: 24px;
+  height: 19px;
+  padding: 1px 7px 0 8px;
+  border-radius: 7px 0 3.5px 0;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+.side-a-no-cover .side-a-sticker {
+  right: 70px;
+}
+
+.side-a-title {
+  font-family: var(--font-ui);
+  font-size: 22px;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  color: color-mix(in oklch, var(--ink-accent) 52%, var(--ink-primary));
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.side-a-artist {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ink-detail);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.spec-dur {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.spec-dur svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.72;
+  flex-shrink: 0;
+  transform: translateY(-0.25px);
+}
+
+.spec-dur svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.side-a-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 82px;
+}
+
+.cmd-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px 8px 13px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--cmd-bg);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 60%),
+    0 4px 12px rgb(15 23 42 / 10%);
+  color: var(--cmd-ink);
+  font-size: 13.5px;
+  line-height: 1.1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cmd-lead svg { fill: currentColor; transform: translateX(1px); }
+
+/* === LIST VIEW: ADAPTIVE LIQUID GLASS TRACK CARDS (6-COL GRID: 1 FULL / EVEN 2-COL / ODD LAST-3 3-COL) === */
+.track-frame {
+  padding: 14px;
+}
+
+.track-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.track-card {
+  grid-column: span 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 0;
+  background: var(--glass-sheen-soft), var(--glass-elevated-bg);
+  box-shadow: var(--glass-bevel-card);
+}
+
+.track-art-wrap {
+  position: relative;
+  width: 76px;
+  height: 52px;
+  flex-shrink: 0;
+}
+
+.track-mini-disc {
+  top: 2.5px;
+  right: 0;
+  width: 47px;
+  height: 47px;
+}
+
+.track-art-wrap.is-transparent-cover .track-mini-disc {
+  clip-path: inset(0 0 0 21px);
+}
+
+.track-cover {
+  position: relative;
+  z-index: 1;
+  width: 50px;
+  height: 50px;
+  margin-top: 1px;
+  border-radius: 2.5px;
+  outline: 1px solid oklch(0 0 0 / 0.14);
+  outline-offset: -1px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 40%),
+    inset -0.75px 0 0 rgb(15 23 42 / 18%),
+    2.5px 0 6px -1px rgb(8 14 26 / 30%),
+    0 4px 10px -2px rgb(8 14 26 / 20%),
+    0 1px 3px rgb(8 14 26 / 14%);
+}
+
+.track-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(255 255 255 / 38%) 0 1px,
+      rgb(255 255 255 / 10%) 1px 4px,
+      rgb(15 23 42 / 22%) 4.4px 5.4px,
+      rgb(255 255 255 / 38%) 5.6px 6.6px,
+      rgb(15 23 42 / 7%) 7px 8.2px,
+      transparent 10px
+    ),
+    linear-gradient(125deg, rgb(255 255 255 / 12%) 0%, transparent 44%, rgb(15 23 42 / 6%) 100%);
+}
+
+.theme-dark .track-cover {
+  outline-color: oklch(1 0 0 / 0.14);
+}
+
+.track-cover.is-transparent-cover .icon {
+  object-fit: contain;
+  padding: 9% 9% 9% 19%;
+  filter: drop-shadow(0 1px 1.5px rgb(15 23 42 / 14%));
+}
+
+.theme-dark .track-cover.is-transparent-cover .icon {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 32%));
+}
+
+.track-card-sticker {
+  position: absolute;
+  z-index: 3;
+  right: 26px;
+  bottom: 1px;
+  min-width: 18px;
+  height: 14px;
+  padding: 0.5px 4.5px 0 5px;
+  border-radius: 5px 0 2.5px 0;
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+}
+
+.track-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.track-title {
+  font-size: 14.5px;
+  line-height: 1.28;
+  color: color-mix(in oklch, var(--ink-accent) 48%, var(--ink-primary));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-artist {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-detail);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 56px;
+}
+
+.track-dur {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track-dur svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.72;
+  flex-shrink: 0;
+  transform: translateY(-0.25px);
+}
+
+.track-dur svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.track-cmd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--cmd-bg);
+  color: var(--cmd-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 2-song list fallback (#1 hero + 1 remaining track): span full width & enlarge for visual balance */
+.track-grid-single .track-card {
+  grid-column: span 6;
+  gap: 16px;
+  padding: 15px 18px;
+  border-radius: 16px;
+}
+
+.track-grid-single .track-art-wrap {
+  width: 100px;
+  height: 68px;
+}
+
+.track-grid-single .track-cover {
+  width: 66px;
+  height: 66px;
+  border-radius: 3.5px;
+}
+
+.track-grid-single .track-mini-disc {
+  top: 3px;
+  width: 62px;
+  height: 62px;
+}
+
+.track-grid-single .track-art-wrap.is-transparent-cover .track-mini-disc {
+  clip-path: inset(0 0 0 28px);
+}
+
+.track-grid-single .track-card-sticker {
+  right: 34px;
+  min-width: 21px;
+  height: 16px;
+  padding: 1px 5.5px 0 6px;
+  font-size: 9.5px;
+}
+
+.track-grid-single .track-title {
+  font-size: 17px;
+  line-height: 1.24;
+}
+
+.track-grid-single .track-artist {
+  font-size: 13.5px;
+}
+
+.track-grid-single .track-action {
+  min-width: 72px;
+}
+
+.track-grid-single .track-cmd {
+  padding: 4px 12px;
+  font-size: 12.5px;
+}
+
+.track-grid-single .track-dur {
+  font-size: 12px;
+}
+
+/* 3-up grid (odd multiples of 3 secondary cards, e.g. 4 / 10 songs): identical horizontal grammar as 2-up */
+.track-grid-three {
+  gap: 8px;
+}
+
+.track-grid-three .track-card {
+  grid-column: span 2;
+  gap: 7px;
+  padding: 8px 9px;
+}
+
+.track-grid-three .track-art-wrap {
+  width: 56px;
+  height: 40px;
+}
+
+.track-grid-three .track-cover {
+  width: 38px;
+  height: 38px;
+}
+
+.track-grid-three .track-mini-disc {
+  top: 2px;
+  width: 36px;
+  height: 36px;
+}
+
+.track-grid-three .track-art-wrap.is-transparent-cover .track-mini-disc {
+  clip-path: inset(0 0 0 17px);
+}
+
+.track-grid-three .track-card-sticker {
+  right: 18px;
+  min-width: 15px;
+  height: 12.5px;
+  padding: 0.5px 3.5px 0 4px;
+  font-size: 7.5px;
+}
+
+.track-grid-three .track-title {
+  font-size: 13px;
+  line-height: 1.24;
+}
+
+.track-grid-three .track-artist {
+  font-size: 11px;
+}
+
+.track-grid-three .track-action {
+  min-width: 44px;
+  gap: 3px;
+}
+
+.track-grid-three .track-cmd {
+  padding: 2px 6.5px;
+  font-size: 10px;
+}
+
+.track-grid-three .track-dur {
+  font-size: 10px;
+}
+
+/* === LIST PAGINATION HINT BAR (CLEAR TRANSPARENT 3D GLASS BEVEL + TYPOGRAPHIC COMMANDS) === */
+.list-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+  padding: 8px 16px 8px 8px;
+  border-radius: 14px;
+  border: 0;
+  background: var(--glass-sheen-bar), var(--glass-elevated-bg);
+  box-shadow: var(--glass-bevel-bar);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.list-pagination-standalone {
+  margin-top: 0;
+  border-radius: 18px;
+  backdrop-filter: var(--glass-blur-card);
+  -webkit-backdrop-filter: var(--glass-blur-card);
+}
+
+.list-page-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--glass-sheen-badge);
+  box-shadow: var(--glass-bevel-badge);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.list-page-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.page-nav-item {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink-accent);
+  white-space: nowrap;
+}
+
+.page-nav-item.is-disabled {
+  font-weight: 500;
+  color: var(--ink-muted);
+  opacity: 0.62;
+}
+
+.page-nav-sep {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-muted);
+  opacity: 0.56;
+  user-select: none;
+}
+
+/* === EMPTY STATE === */
+.empty-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 52px 32px 48px;
+  gap: 10px;
+}
+
+.empty-disc {
+  color: var(--ink-accent);
+  opacity: 0.84;
+  margin-bottom: 2px;
+}
+
+.empty-title {
+  font-family: var(--font-ui);
+  font-size: 21px;
+  color: var(--ink-primary);
+}
+
+.empty-desc {
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.58;
+  max-width: 520px;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* === BORDERLESS NEUTRAL ADAPTIVE FOOTER (ALL BACKGROUNDS) === */
+.music-footer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  gap: 20px;
+  margin: 6px auto 0;
+  padding: 4px 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.music-footer.footer-light {
+  --ft-ink: rgb(16 19 26 / 90%);
+  --ft-label: rgb(30 34 44 / 62%);
+  --ft-ver: rgb(30 34 44 / 68%);
+  --ft-sep: rgb(16 19 26 / 18%);
+  color: var(--ft-ink);
+}
+
+.music-footer.footer-dark {
+  --ft-ink: rgb(248 250 255 / 94%);
+  --ft-label: rgb(232 238 248 / 68%);
+  --ft-ver: rgb(232 238 248 / 74%);
+  --ft-sep: rgb(255 255 255 / 24%);
+  color: var(--ft-ink);
+}
+
+.footer-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.footer-icon {
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 12%));
+}
+
+.host-icon {
+  border-radius: 8px;
+}
+
+.footer-author .author-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--ft-sep);
+  background: rgb(255 255 255 / 66%);
+}
+
+.footer-author .footer-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.footer-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  text-align: left;
+}
+
+.music-footer .footer-label,
+.music-footer .footer-host .footer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--ft-label);
+  white-space: nowrap;
+}
+
+.footer-power {
+  display: block;
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.88;
+  transform: translateY(-0.5px);
+}
+
+.music-footer .footer-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1;
+  color: var(--ft-ink);
+  white-space: nowrap;
+}
+
+.music-footer .footer-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--ft-ink);
+}
+
+.music-footer .footer-version,
+.music-footer .footer-host .footer-version {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.1;
+  padding: 0;
+  border-radius: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ft-ver);
+  background: transparent;
+  opacity: 1;
+}
+
+.music-footer .footer-sep {
+  width: 1px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--ft-sep);
+  opacity: 1;
+}

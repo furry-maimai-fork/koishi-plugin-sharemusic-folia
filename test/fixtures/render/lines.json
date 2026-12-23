@@ -1,0 +1,82 @@
+{
+  "lines": [
+    {
+      "fullText": "Hello Folia world",
+      "startTime": 0,
+      "endTime": 4,
+      "translation": "你好 Folia",
+      "words": [
+        { "text": "Hello ", "startTime": 0, "endTime": 0.8 },
+        { "text": "Folia ", "startTime": 0.8, "endTime": 1.9 },
+        { "text": "world", "startTime": 1.9, "endTime": 3.2 }
+      ]
+    },
+    {
+      "fullText": "Shared music, real frames",
+      "startTime": 4,
+      "endTime": 8,
+      "translation": "分享音乐，真实画面",
+      "words": [
+        { "text": "Shared ", "startTime": 4, "endTime": 4.8 },
+        { "text": "music, ", "startTime": 4.8, "endTime": 5.9 },
+        { "text": "real ", "startTime": 5.9, "endTime": 6.8 },
+        { "text": "frames", "startTime": 6.8, "endTime": 7.8 }
+      ]
+    },
+    {
+      "fullText": "第三句中文歌词测试",
+      "startTime": 8,
+      "endTime": 12,
+      "translation": "Third line test",
+      "words": [
+        { "text": "第三句", "startTime": 8, "endTime": 9 },
+        { "text": "中文", "startTime": 9, "endTime": 10 },
+        { "text": "歌词测试", "startTime": 10, "endTime": 11.6 }
+      ]
+    },
+    {
+      "fullText": "Every frame is rendered by Folia",
+      "startTime": 12,
+      "endTime": 16,
+      "translation": "每一帧都由 Folia 渲染",
+      "words": [
+        { "text": "Every ", "startTime": 12, "endTime": 12.6 },
+        { "text": "frame ", "startTime": 12.6, "endTime": 13.2 },
+        { "text": "is ", "startTime": 13.2, "endTime": 13.6 },
+        { "text": "rendered ", "startTime": 13.6, "endTime": 14.4 },
+        { "text": "by ", "startTime": 14.4, "endTime": 14.9 },
+        { "text": "Folia", "startTime": 14.9, "endTime": 15.7 }
+      ]
+    },
+    {
+      "fullText": "ShareMusic x Folia",
+      "startTime": 16,
+      "endTime": 20,
+      "translation": "把歌分享给每一个人",
+      "words": [
+        { "text": "ShareMusic ", "startTime": 16, "endTime": 17.4 },
+        { "text": "x ", "startTime": 17.4, "endTime": 18 },
+        { "text": "Folia", "startTime": 18, "endTime": 19.4 }
+      ]
+    },
+    {
+      "fullText": "最后一行 lyric",
+      "startTime": 20,
+      "endTime": 24,
+      "translation": "One last line",
+      "words": [
+        { "text": "最后一行 ", "startTime": 20, "endTime": 21.8 },
+        { "text": "lyric", "startTime": 21.8, "endTime": 23.4 }
+      ]
+    }
+  ],
+  "theme": {
+    "name": "Smoke Dusk",
+    "backgroundColor": "#10121a",
+    "primaryColor": "#f5f7ff",
+    "accentColor": "#ff7a45",
+    "secondaryColor": "#7f8aa3",
+    "fontStyle": "sans",
+    "animationIntensity": "normal"
+  }
+}

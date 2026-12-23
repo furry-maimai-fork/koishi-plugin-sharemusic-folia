@@ -1,0 +1,812 @@
+/* === NOW PLAYING: REFINED SILK COLOR FLOW + SOFTLY VEILED ALBUM HERO === */
+.container.now-playing {
+  background-color: var(--page-bg, #709182);
+  background-image:
+    linear-gradient(
+      148deg in oklab,
+      rgb(255 255 255 / 8%) 0%,
+      transparent 44%,
+      color-mix(in oklab, var(--page-end, #5c7a6d) 24%, transparent) 100%
+    ),
+    var(--page-flow, none),
+    linear-gradient(
+      180deg in oklab,
+      var(--page-bg, #709182) 0%,
+      color-mix(in oklab, var(--page-bg, #709182) 52%, var(--page-secondary, var(--page-end, #5c7a6d))) 26%,
+      var(--page-secondary, var(--page-end, #5c7a6d)) 54%,
+      color-mix(in oklab, var(--page-secondary, var(--page-end, #5c7a6d)) 46%, var(--page-end, #5c7a6d)) 78%,
+      var(--page-end, #5c7a6d) 100%
+    );
+  background-size: 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat, no-repeat;
+}
+
+.now-playing .head_box {
+  padding-top: 0;
+  margin-bottom: 10px;
+}
+
+.now-playing .id_text {
+  color: var(--ink-primary);
+}
+
+/* Softly veiled recognizable album artwork at upper hero melting cleanly into extracted palette */
+.now-playing.has-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 52%;
+  min-height: 360px;
+  max-height: 490px;
+  z-index: 0;
+  background-image: var(--background-image, none);
+  background-size: cover;
+  background-position: center 26%;
+  transform: scale(1.02);
+  filter: blur(1.2px) saturate(1.12) brightness(1.07) contrast(0.95);
+  opacity: 0.4;
+  -webkit-mask-image: linear-gradient(180deg, rgb(0 0 0 / 92%) 0%, rgb(0 0 0 / 78%) 34%, rgb(0 0 0 / 34%) 66%, transparent 98%);
+  mask-image: linear-gradient(180deg, rgb(0 0 0 / 92%) 0%, rgb(0 0 0 / 78%) 34%, rgb(0 0 0 / 34%) 66%, transparent 98%);
+}
+
+.theme-dark.now-playing.has-cover::before {
+  filter: blur(1.5px) saturate(1.22) brightness(0.96) contrast(1.02);
+  opacity: 0.44;
+}
+
+.theme-light.now-playing.has-cover::before {
+  filter: blur(1.2px) saturate(1.12) brightness(1.07) contrast(0.95);
+  opacity: 0.4;
+}
+
+.now-playing:not(.has-cover)::before { display: none; }
+
+/* Directional tonal sheen + grounded horizon (zero milky center fog) */
+.now-playing::after {
+  inset: 0;
+  height: auto;
+  z-index: 0;
+  transform: none;
+  filter: none;
+  opacity: 1;
+  background-image: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.theme-dark.now-playing::after {
+  background: linear-gradient(162deg, rgb(255 255 255 / 7%) 0%, rgb(255 255 255 / 0%) 38%, rgb(6 10 20 / 16%) 76%, rgb(4 7 15 / 28%) 100%);
+}
+
+.theme-light.now-playing::after {
+  background: linear-gradient(162deg, rgb(255 255 255 / 22%) 0%, rgb(255 255 255 / 0%) 42%, rgb(18 24 38 / 4%) 78%, rgb(18 24 38 / 9%) 100%);
+}
+
+/* Full-bleed backdrop tone determines footer contrast on Now Playing (zero fuzzy shadow) */
+.theme-dark.now-playing .music-footer {
+  --ft-ink: rgb(248 250 255 / 94%);
+  --ft-label: rgb(232 238 248 / 68%);
+  --ft-ver: rgb(232 238 248 / 74%);
+  --ft-sep: rgb(255 255 255 / 24%);
+  color: var(--ft-ink);
+}
+
+.theme-light.now-playing .music-footer {
+  --ft-ink: rgb(16 19 26 / 90%);
+  --ft-label: rgb(30 34 44 / 62%);
+  --ft-ver: rgb(30 34 44 / 68%);
+  --ft-sep: rgb(16 19 26 / 18%);
+  color: var(--ft-ink);
+}
+
+/* Remove boxy borders on hero & lyrics poster */
+.now-playing .player-hero-card,
+.now-playing .player-lyrics-poster {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* Default (no lyrics): single-column centered showcase */
+.player-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.player-body.player-body-no-lyrics {
+  padding: 6px 0 8px;
+}
+
+.player-hero-card {
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 12px 10px 18px;
+  min-width: 0;
+}
+
+.record-stage {
+  position: relative;
+  width: 440px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  margin: -24px auto -10px;
+  filter: drop-shadow(0 12px 24px rgb(8 14 24 / 15%));
+}
+
+.player-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.player-iridescence {
+  position: absolute;
+  left: 15.741%;
+  top: 14.815%;
+  width: 73.148%;
+  height: 73.148%;
+  z-index: 2;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  user-select: none;
+}
+
+.player-sheen {
+  position: absolute;
+  left: 14.259%;
+  top: 13.148%;
+  width: 76.481%;
+  height: 76.481%;
+  z-index: 3;
+  mix-blend-mode: screen;
+  opacity: 0.40;
+  pointer-events: none;
+  user-select: none;
+}
+
+.player-hub-ring {
+  position: absolute;
+  left: 31.852%;
+  top: 30.741%;
+  width: 41.296%;
+  height: 41.296%;
+  z-index: 4;
+  mix-blend-mode: screen;
+  opacity: 0.20;
+  pointer-events: none;
+  user-select: none;
+}
+
+.player-sleeve {
+  position: absolute;
+  left: 0%;
+  top: 27.593%;
+  width: 50%;
+  height: auto;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Record spine badge calibrated to baked silver tab in img_100..110.png */
+.player-source {
+  position: absolute;
+  left: 8.611%;
+  top: 45.926%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.630%;
+  height: 10.741%;
+  padding: 2px 1px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 0 3px 3px 0;
+  color: #464c52;
+  background: linear-gradient(180deg, #d7d9dc 0%, #c9cccf 52%, #bec1c5 100%);
+  box-shadow: inset -0.5px 0 0 rgb(255 255 255 / 45%), inset 0 0.5px 0 rgb(255 255 255 / 50%);
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.player-source-text {
+  display: inline-block;
+  flex-shrink: 0;
+  white-space: nowrap;
+  text-align: center;
+  transform: rotate(90deg);
+  transform-origin: center center;
+}
+
+.player-source-compact {
+  font-size: 8px;
+  letter-spacing: 0;
+}
+
+.player-source-multiline {
+  font-size: 7px;
+  line-height: 1.08;
+  letter-spacing: 0;
+}
+
+.player-source-multiline .player-source-text {
+  width: 42px;
+  white-space: normal;
+  word-break: break-all;
+  text-wrap: balance;
+}
+
+.player-cover {
+  position: absolute;
+  left: 20.933%;
+  top: 42.785%;
+  z-index: 7;
+  width: 18.133%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 6.25%;
+  background: #464646;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 85%), 0 0 0 0.75px rgb(0 0 0 / 78%);
+}
+
+.player-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.player-song {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+  width: 100%;
+  max-width: 460px;
+}
+
+.player-title {
+  font-family: var(--font-ui);
+  font-size: 32px;
+  line-height: 1.26;
+  letter-spacing: -0.01em;
+  color: var(--ink-primary);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.player-title.title-long { font-size: 25px; line-height: 1.3; }
+.player-title.title-xlong { font-size: 21px; line-height: 1.34; }
+
+.player-artist {
+  margin-top: 6px;
+  font-size: 18px;
+  line-height: 1.38;
+  color: var(--ink-accent);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.player-artist.artist-long {
+  font-size: 14.5px;
+  line-height: 1.42;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.player-album {
+  margin-top: 5px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.player-timeline {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.player-progress {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-primary) 16%, transparent);
+}
+
+.player-progress::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 18%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ink-detail) 0%, var(--ink-accent) 100%);
+}
+
+.progress-position {
+  position: absolute;
+  left: 18%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: var(--ink-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink-accent) 28%, transparent);
+}
+
+.player-timing {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 7px;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.player-duration { color: var(--ink-primary); }
+
+.player-transport {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  max-width: 340px;
+  gap: 14px;
+  padding: 18px 0 2px;
+  color: var(--ink-secondary);
+}
+
+.no-duration .player-transport {
+  margin-top: 14px;
+  padding-top: 18px;
+  border-top: 1px solid color-mix(in srgb, var(--ink-primary) 11%, transparent);
+}
+
+.with-lyrics:not(.lyrics-sheet) .no-duration .player-transport {
+  margin-top: 12px;
+  padding-top: 15px;
+}
+
+.lyrics-sheet .no-duration .player-transport {
+  margin-top: 10px;
+  padding-top: 14px;
+}
+
+.player-transport svg {
+  display: block;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.transport-secondary { width: 22px; height: 22px; }
+.transport-skip { width: 24px; height: 24px; }
+.player-transport .transport-skip { fill: currentColor; }
+.player-transport .transport-main { width: 38px; height: 38px; fill: currentColor; stroke-width: 1.2; transform: translateX(2px); }
+
+/* === SHORT LYRICS: 2-COLUMN SIDE-BY-SIDE (record left, poster lyrics right) === */
+.with-lyrics:not(.lyrics-sheet) .player-body {
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  align-items: stretch;
+  gap: 14px;
+}
+
+.with-lyrics:not(.lyrics-sheet) .player-hero-card {
+  justify-content: center;
+  padding: 20px 22px 22px;
+  gap: 12px;
+}
+
+.with-lyrics:not(.lyrics-sheet) .record-stage {
+  width: 286px;
+  margin: -16px auto -6px;
+}
+
+.with-lyrics:not(.lyrics-sheet) .player-source { padding: 1px 0.5px; font-size: 7px; letter-spacing: 0.02em; }
+.with-lyrics:not(.lyrics-sheet) .player-source-compact { font-size: 5.5px; letter-spacing: 0; }
+.with-lyrics:not(.lyrics-sheet) .player-source-multiline { font-size: 5px; line-height: 1.05; letter-spacing: 0; }
+.with-lyrics:not(.lyrics-sheet) .player-source-multiline .player-source-text { width: 28px; }
+.with-lyrics:not(.lyrics-sheet) .player-title { font-size: 26px; }
+.with-lyrics:not(.lyrics-sheet) .player-title.title-long { font-size: 21px; }
+.with-lyrics:not(.lyrics-sheet) .player-title.title-xlong { font-size: 18px; }
+.with-lyrics:not(.lyrics-sheet) .player-artist { font-size: 15.5px; }
+.with-lyrics:not(.lyrics-sheet) .player-transport { max-width: 270px; gap: 10px; padding-top: 14px; }
+.with-lyrics:not(.lyrics-sheet) .transport-secondary { width: 19px; height: 19px; }
+.with-lyrics:not(.lyrics-sheet) .transport-skip { width: 21px; height: 21px; }
+.with-lyrics:not(.lyrics-sheet) .player-transport .transport-main { width: 34px; height: 34px; }
+
+/* === FULL-SONG LYRICS: TOP HORIZONTAL HERO + FULL-WIDTH 2-COL LINER SHEET === */
+.lyrics-sheet .player-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.lyrics-sheet .player-hero-card {
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  padding: 18px 26px 18px 20px;
+}
+
+.lyrics-sheet .record-stage {
+  width: 268px;
+  margin: -14px auto -6px;
+}
+
+.lyrics-sheet .player-source { padding: 1px 0.5px; font-size: 6.5px; letter-spacing: 0.02em; }
+.lyrics-sheet .player-source-compact { font-size: 5px; letter-spacing: 0; }
+.lyrics-sheet .player-source-multiline { font-size: 4.6px; line-height: 1.05; letter-spacing: 0; }
+.lyrics-sheet .player-source-multiline .player-source-text { width: 26px; }
+
+.lyrics-sheet .player-song {
+  max-width: none;
+  align-items: center;
+  text-align: center;
+}
+
+.lyrics-sheet .player-title { font-size: 26px; }
+.lyrics-sheet .player-title.title-long { font-size: 21px; }
+.lyrics-sheet .player-title.title-xlong { font-size: 18px; }
+.lyrics-sheet .player-artist { font-size: 16px; }
+.lyrics-sheet .player-transport { max-width: 310px; padding-top: 14px; }
+.lyrics-sheet .transport-secondary { width: 20px; height: 20px; }
+.lyrics-sheet .transport-skip { width: 22px; height: 22px; }
+.lyrics-sheet .player-transport .transport-main { width: 34px; height: 34px; }
+
+/* === EDITORIAL POSTER LYRICS SHEET (borderless dreamy typography + hairline rules) === */
+.player-lyrics-poster {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px 8px 10px;
+  color: var(--ink-primary);
+}
+
+.with-lyrics:not(.lyrics-sheet) .player-lyrics-poster {
+  padding: 12px 4px 12px 22px;
+}
+
+.lyrics-sheet .player-lyrics-poster {
+  padding-top: 12px;
+}
+
+.lyrics-poster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px;
+}
+
+.lyrics-sheet .lyrics-poster-head {
+  padding: 0 10px;
+}
+
+.lyrics-poster-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.lyrics-wave-icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--ink-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lyrics-poster-title h2 {
+  font-family: var(--font-ui);
+  font-size: 20px;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  color: var(--ink-primary);
+}
+
+.lyrics-poster-meta {
+  flex-shrink: 0;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-lyrics-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.lyrics-credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 10px;
+  margin: 0;
+  padding: 2px 0 4px;
+}
+
+.lyrics-sheet .lyrics-credits {
+  padding: 2px 10px 10px;
+}
+
+.credit-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 13px 5px 11px;
+  border-radius: 999px;
+  border: 0;
+  background:
+    linear-gradient(168deg, rgb(255 255 255 / 22%) 0%, rgb(255 255 255 / 5%) 44%, rgb(255 255 255 / 0%) 76%, rgb(15 23 42 / 3%) 100%),
+    rgb(255 255 255 / 24%);
+  backdrop-filter: var(--glass-blur-pill);
+  -webkit-backdrop-filter: var(--glass-blur-pill);
+  box-shadow:
+    inset 0.75px 0.75px 0.75px -0.5px rgb(255 255 255 / 72%),
+    inset -0.75px -0.75px 0.75px -0.5px rgb(255 255 255 / 34%),
+    inset 0 0 0 0.5px rgb(255 255 255 / 22%),
+    0 0 0 0.5px rgb(15 23 42 / 6%),
+    0 3px 10px -4px rgb(15 23 42 / 11%);
+}
+
+.theme-dark .credit-entry {
+  background:
+    linear-gradient(168deg, rgb(255 255 255 / 8%) 0%, rgb(255 255 255 / 2%) 42%, rgb(255 255 255 / 0%) 72%, rgb(0 0 0 / 6%) 100%),
+    rgb(18 24 30 / 24%);
+  box-shadow:
+    inset 0.75px 0.75px 0.75px -0.5px rgb(255 255 255 / 22%),
+    inset -0.75px -0.75px 0.75px -0.5px rgb(255 255 255 / 8%),
+    inset 0 0 0 0.5px rgb(255 255 255 / 5%),
+    0 0 0 0.5px rgb(0 0 0 / 22%),
+    0 4px 12px -4px rgb(0 0 0 / 26%);
+}
+
+.credit-entry dt {
+  position: relative;
+  flex-shrink: 0;
+  padding-right: 8px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink-accent);
+  white-space: nowrap;
+}
+
+.credit-entry dt::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 1px;
+  height: 11px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--ink-primary) 18%, transparent) 28%,
+    color-mix(in srgb, var(--ink-primary) 18%, transparent) 72%,
+    transparent
+  );
+}
+
+.credit-entry dd {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lyrics-credits-fallback {
+  align-self: center;
+  max-width: 100%;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 0;
+  background:
+    linear-gradient(168deg, rgb(255 255 255 / 22%) 0%, rgb(255 255 255 / 5%) 44%, rgb(255 255 255 / 0%) 76%, rgb(15 23 42 / 3%) 100%),
+    rgb(255 255 255 / 24%);
+  backdrop-filter: var(--glass-blur-pill);
+  -webkit-backdrop-filter: var(--glass-blur-pill);
+  box-shadow:
+    inset 0.75px 0.75px 0.75px -0.5px rgb(255 255 255 / 72%),
+    inset -0.75px -0.75px 0.75px -0.5px rgb(255 255 255 / 34%),
+    inset 0 0 0 0.5px rgb(255 255 255 / 22%),
+    0 0 0 0.5px rgb(15 23 42 / 6%),
+    0 3px 10px -4px rgb(15 23 42 / 11%);
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.theme-dark .lyrics-credits-fallback {
+  background:
+    linear-gradient(168deg, rgb(255 255 255 / 8%) 0%, rgb(255 255 255 / 2%) 42%, rgb(255 255 255 / 0%) 72%, rgb(0 0 0 / 6%) 100%),
+    rgb(18 24 30 / 24%);
+  box-shadow:
+    inset 0.75px 0.75px 0.75px -0.5px rgb(255 255 255 / 22%),
+    inset -0.75px -0.75px 0.75px -0.5px rgb(255 255 255 / 8%),
+    inset 0 0 0 0.5px rgb(255 255 255 / 5%),
+    0 0 0 0.5px rgb(0 0 0 / 22%),
+    0 4px 12px -4px rgb(0 0 0 / 26%);
+}
+
+@media (forced-colors: active) {
+  .credit-entry,
+  .lyrics-credits-fallback {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Short Lyrics (centered poster cadence in right column) & Single-Column Long Sheet */
+.lyric-flow {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1;
+  gap: 16px;
+  padding: 6px 4px;
+  text-align: center;
+}
+
+.lyrics-single .lyric-flow {
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  gap: 20px;
+  padding: 8px 12px 6px;
+}
+
+.lyric-stanza {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lyrics-single .lyric-stanza {
+  gap: 7px;
+}
+
+.lyric-line {
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.72;
+  letter-spacing: 0.02em;
+  color: var(--lyric-ink, var(--ink-primary));
+  overflow-wrap: anywhere;
+}
+
+.lyrics-single .lyric-line {
+  font-size: 16px;
+  line-height: 1.82;
+  letter-spacing: 0.025em;
+}
+
+.lyric-line-alt {
+  font-weight: 500;
+  color: var(--lyric-ink-alt, color-mix(in srgb, var(--ink-detail) 74%, var(--ink-primary)));
+}
+
+/* Full-Song Lyrics (symmetrically centered twin columns, no divider line) */
+.lyric-columns {
+  display: grid;
+  grid-template-columns: repeat(2, fit-content(45%));
+  justify-content: center;
+  column-gap: 64px;
+  padding: 8px 12px 6px;
+  align-items: stretch;
+}
+
+.lyric-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lyric-col .lyric-stanza { display: contents; }
+.lyric-col .lyric-stanza + .lyric-stanza > :first-child { margin-top: 12px; }
+.lyrics-sheet:not(.lyrics-single) .lyric-line { font-size: 15.5px; line-height: 1.76; letter-spacing: 0.02em; }
+
+/* Extra-Long Lyrics (>56 lines) */
+.lyrics-dense .lyric-columns { column-gap: 50px; }
+.lyrics-dense .lyric-col .lyric-stanza + .lyric-stanza > :first-child { margin-top: 10px; }
+.lyrics-dense .lyric-line { font-size: 14px; line-height: 1.62; }
+
+/* Instrumental State */
+.instrumental-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  text-align: center;
+  padding: 24px 12px 18px;
+  gap: 9px;
+}
+
+.instrumental-wave {
+  stroke: var(--ink-accent);
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  opacity: 0.88;
+  margin-bottom: 4px;
+}
+
+.instrumental-title {
+  font-family: var(--font-ui);
+  font-size: 18px;
+  letter-spacing: 0.02em;
+  color: var(--ink-primary);
+}
+
+.instrumental-sub {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Folia Mod Export</title>
+    <script>
+      // Offline export uses a virtual animation clock. Each captured frame advances it by exactly 1/fps
+      // regardless of how long Chromium/software rasterisation really took. Animation libraries still
+      // schedule on native rAF, but receive virtual timestamps and virtual performance.now().
+      (() => {
+        const nativeRAF = window.requestAnimationFrame.bind(window);
+        const nativeCancel = window.cancelAnimationFrame.bind(window);
+        const realNow = performance.now.bind(performance);
+        let virtualMs = 0;
+        let lastSongTime = null;
+        const queue = new Map();
+        let nextId = 1;
+        let pending = false;
+        const flush = () => {
+          pending = false;
+          const batch = Array.from(queue.values());
+          queue.clear();
+          for (const callback of batch) {
+            try { callback(virtualMs); } catch (error) { console.error('[folia-export-clock]', error); }
+          }
+          if (queue.size) schedule();
+        };
+        const schedule = () => {
+          if (pending) return;
+          pending = true;
+          nativeRAF(flush);
+        };
+        window.requestAnimationFrame = (callback) => {
+          const id = nextId++;
+          queue.set(id, callback);
+          schedule();
+          return id;
+        };
+        window.cancelAnimationFrame = (id) => { queue.delete(id); if (!queue.size) nativeCancel(id); };
+        try {
+          Object.defineProperty(performance, 'now', { configurable: true, value: () => virtualMs });
+        } catch (error) { console.warn('[folia-export-clock] performance.now override failed', error); }
+        window.__foliaExportClock = {
+          realNow,
+          now: () => virtualMs,
+          advance: (ms) => { const n = Number(ms); if (Number.isFinite(n) && n > 0) virtualMs += n; },
+          setTime: (seconds) => {
+            const t = Number(seconds);
+            if (!Number.isFinite(t)) return;
+            if (lastSongTime !== null && t > lastSongTime) virtualMs += (t - lastSongTime) * 1000;
+            lastSongTime = t;
+          },
+        };
+      })();
+    </script>
+  <script type="module" crossorigin src="/assets/modExport-DiGjpXI1.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-BLXQ4ufn.js">
+  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-P2Xu9kJm.js">
+  <link rel="modulepreload" crossorigin href="/assets/lucide-icons-DWMtwlFO.js">
+  <link rel="modulepreload" crossorigin href="/assets/preload-helper-7XlMVWiP.js">
+  <link rel="modulepreload" crossorigin href="/assets/noLyricLines-D9-0zze8.js">
+  <link rel="modulepreload" crossorigin href="/assets/proxy-C_0EgMPa.js">
+  <link rel="modulepreload" crossorigin href="/assets/use-motion-value-BD5Iyazx.js">
+  <link rel="modulepreload" crossorigin href="/assets/use-transform-B1bpHmKR.js">
+  <link rel="modulepreload" crossorigin href="/assets/AnimatePresence-B6NoQsTV.js">
+  <link rel="modulepreload" crossorigin href="/assets/ColorField-BGugZ4s2.js">
+  <link rel="modulepreload" crossorigin href="/assets/kit-Cf2gerkB.js">
+  <link rel="modulepreload" crossorigin href="/assets/QuickControlChip-BYjaGBbs.js">
+  <link rel="modulepreload" crossorigin href="/assets/panelRows-BhRnGkxS.js">
+  <link rel="modulepreload" crossorigin href="/assets/ThemedDialog-y4mmeG89.js">
+  <link rel="modulepreload" crossorigin href="/assets/registry-Bxz0cqBr.js">
+  <link rel="modulepreload" crossorigin href="/assets/lyricRenderQualityPin-HBYKA_Jj.js">
+  <link rel="stylesheet" crossorigin href="/assets/kit-QTgsb78Q.css">
+  <link rel="stylesheet" crossorigin href="/assets/modExport-l-jc2nU5.css">
+  <link rel="stylesheet" crossorigin href="/assets/src-BUUO01so.css">
+<link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script></head>
+<body>
+    <div id="mod-export-root"></div>
+</body>
+</html>

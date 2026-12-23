@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1600" preserveAspectRatio="none">
+    <defs>
+      {{gradients}}
+      <filter id="soft" x="-30%" y="-24%" width="160%" height="148%" color-interpolation-filters="sRGB">
+        <feGaussianBlur stdDeviation="68" edgeMode="duplicate"/>
+      </filter>
+    </defs>
+    <rect width="900" height="1600" fill="{{background}}"/>
+    <g opacity="{{opacity}}" filter="url(#soft)">
+      {{fields}}
+    </g>
+  </svg>

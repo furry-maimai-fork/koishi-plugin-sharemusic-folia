@@ -1,0 +1,11 @@
+node_modules/
+lib/
+coverage/
+*.log
+*.tsbuildinfo
+.env
+data/
+tmp/
+artifacts/
+test-output/
+.cache/

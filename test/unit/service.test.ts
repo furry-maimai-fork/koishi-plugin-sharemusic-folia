@@ -1,0 +1,407 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { h } from 'koishi'
+import { createDefaultThemeSnapshot } from '../../src/theme'
+import { InstrumentalError, type LyricDocument, type MusicClient, type Song } from '../../src/music'
+import { StateStore } from '../../src/core/store'
+import { BUILTIN_STYLES, ShareMusicBotService, TRIAL_RENDER_SECONDS, styleButtonLabel, type BotSessionLike } from '../../src/service'
+import { resolveRuntimePaths, type Config } from '../../src/config'
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+const NOW = Date.UTC(2026, 11, 22, 16, 30)
+
+const config: Config = {
+  dataDir: '', music: { ncmBaseUrl: 'http://localhost:3000', timeoutMs: 1000, maxResults: 5, maxRetries: 2, retryDelayMs: 600 },
+  theme: { enabled: true, cloudBaseUrl: 'https://api.folia-ce.cn', preferMode: 'dark', keywordColoring: true, timeoutMs: 1000 },
+  mods: { directory: '', autoWatch: false },
+  render: { runtimeDir: '', browserPath: '', ffmpegPath: 'ffmpeg', style: 'tilt', width: 1280, height: 720, fps: 30, maxConcurrent: 1, backend: 'webgpu', background: 'theme', preset: 'veryfast', crf: 24, audioBitrateKbps: 128, timeoutMs: 600000 },
+  queue: { capacity: 20, perUserPending: 2, maxAttempts: 2, leaseMs: 30000, pollMs: 400 },
+  limits: { dailyPerUser: 3, timezone: 'Asia/Shanghai', ownerBypass: false, adminAuthority: 5 },
+  qq: { recallPrevious: true, cardTtlMs: 600000 },
+}
+
+const songA: Song = { source: 'netease', id: '100', title: '晚风与潮汐', artists: [{ name: '沈遥' }], durationMs: 253000, coverUrl: undefined }
+const songB: Song = { source: 'netease', id: '200', title: '无词伴奏', artists: [{ name: '某人' }], durationMs: 180000 }
+const lyricsA: LyricDocument = { format: 'lrc', isWordByWord: false, lines: [
+  { fullText: '......', startTime: 0, endTime: 5, words: [{ text: '......', startTime: 0, endTime: 5 }] },
+  { fullText: '晚风把城市的灯影放轻', startTime: 10, endTime: 14, words: [{ text: '晚风把城市的灯影放轻', startTime: 10, endTime: 14 }] },
+  { fullText: '潮汐沿着旧栈桥慢慢回信', startTime: 16, endTime: 20, words: [{ text: '潮汐沿着旧栈桥慢慢回信', startTime: 16, endTime: 20 }] },
+] }
+
+class FakeSession implements BotSessionLike {
+  platform = 'qq'
+  selfId = 'bot-1'
+  guildId = 'group-1'
+  channelId = 'group-1'
+  userId = 'user-1'
+  sent: Array<h | string> = []
+  recalled: string[] = []
+  events: string[] = []
+  bot = { deleteMessage: async (_channel: string, id: string) => { this.recalled.push(id); this.events.push(`recall:${id}`) } }
+  async send(content: h | string) { this.sent.push(content); const id = `msg-${this.sent.length}`; this.events.push(`send:${id}`); return [id] }
+  lastText(): string { return JSON.stringify(this.sent.at(-1)) }
+}
+
+function svc(overrides: { instrumental?: boolean; previewThrows?: boolean; modStyles?: number } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smf-service-'))
+  config.dataDir = path.join(dir, 'data')
+  const paths = resolveRuntimePaths(config, dir, process.cwd())
+  const store = new StateStore({ dbPath: ':memory:' })
+  let searchCalls = 0
+  const previewCalls: any[] = []
+  const candidateCalls: any[] = []
+  const music = {
+    async search() { searchCalls += 1; return [songA, songB] },
+    async resolveMetadata(song: Song) { return song },
+    async getLyrics(song: Song) {
+      if (overrides.instrumental || song.id === songB.id) throw new InstrumentalError('explicit-marker', '纯音乐，请欣赏', { marker: '纯音乐' })
+      return lyricsA
+    },
+    async resolveCover() { return { url: '', source: 'netease', songId: '100' } },
+    async resolveAudio() { return { url: 'https://cdn.example.test/song.mp3', source: 'netease', songId: '100', bitrate: 128000 } },
+  } as unknown as MusicClient
+  const themeLookup = {
+    async lookup(input: { title?: string; artist?: string }) {
+      return { status: 'miss' as const, snapshot: createDefaultThemeSnapshot({ songTitle: input.title, songArtist: input.artist, reason: 'miss' }), via: 'default' as const, key: null, reason: 'miss', candidates: 0 }
+    },
+  }
+  let wakeCount = 0
+  const service = new ShareMusicBotService({
+    store, config: { ...config, limits: { ...config.limits } }, paths, music, themeLookup: themeLookup as any,
+    previewRenderer: { async renderPreviewPng(input) { previewCalls.push(input); if (overrides.previewThrows) throw new Error('browser failed'); return PNG } },
+    cardRenderer: async () => PNG,
+    candidateCardRenderer: async entries => { candidateCalls.push(entries); return PNG },
+    random: () => 0,
+    now: () => NOW,
+    wakeScheduler: () => { wakeCount += 1 },
+    getStyles: () => Array.from({ length: overrides.modStyles ?? 1 }, (_, index) => index === 0
+      ? { mode: 'mod:letterpress:press', label: '活字印刷 · press', origin: 'mod' as const, modId: 'letterpress' }
+      : { mode: `mod:demo${index + 1}:stage`, label: `演示样式 ${index + 1}`, origin: 'mod' as const, modId: `demo${index + 1}` }),
+    getModSources: () => ({ letterpress: '/tmp/letterpress' }),
+  })
+  return { service, store, paths, fake: { get searchCalls() { return searchCalls }, previewCalls, candidateCalls, get wakeCount() { return wakeCount } } }
+}
+
+test('full A-scheme flow: table buttons fill commands, old cards recall, real single-frame preview then confirm charge', async () => {
+  const { service, store, fake } = svc()
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  assert.equal(flow.stage, 'song')
+  assert.equal(fake.searchCalls, 1)
+  assert.equal(fake.candidateCalls.length, 1)
+  assert.equal(fake.candidateCalls[0].length, 2, 'all candidates are passed to the original candidate-list card renderer')
+  assert.ok(session.lastText().indexOf('data:image/png;base64') < session.lastText().indexOf('序号'), 'original candidate card appears above the numeric table')
+  assert.ok(!session.lastText().includes('晚风与潮汐'), 'table cells must not repeat candidate song names')
+  assert.ok(session.lastText().includes('| 序号 | 渲染 | 播放 |'), 'render and play actions are separate columns')
+  assert.ok(!session.lastText().includes('| 序号 | 操作 |'), 'old combined operation column is gone')
+  assert.ok(session.lastText().includes(encodeURIComponent('渲染视频')))
+  assert.ok(session.lastText().includes(encodeURIComponent('直接播放')))
+  assert.ok(!session.lastText().includes('做视频 1'))
+  assert.match(session.lastText(), /qqbot-cmd-input/)
+  assert.ok(!session.lastText().includes('请按序号操作') && !session.lastText().includes('点选只'), 'candidate Markdown omits all instructional prose')
+  assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} 1 1`)))
+  assert.equal(session.recalled.length, 0)
+
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'style')
+  assert.equal(session.recalled[0], 'msg-1')
+  assert.ok(session.events.indexOf('recall:msg-1') < session.events.indexOf('send:msg-2'))
+  const lyricCardMessage = session.sent.at(-2) as h
+  assert.equal(lyricCardMessage.type, 'img', 'original ShareMusic lyric card is sent as its own plain-image message')
+  assert.match(JSON.stringify(lyricCardMessage), /data:image\/png;base64/)
+  assert.ok(!session.lastText().includes('data:image/png;base64'), 'style Markdown panel has no embedded lyric card, so it can be recalled independently')
+  assert.equal(flow.cardMessageId, `msg-${session.sent.length}`, 'only the style Markdown panel is tracked')
+  const stylePanelId = flow.cardMessageId!
+  assert.ok(session.lastText().includes(encodeURIComponent('活字印刷')), 'mod style name is the visible button label without the English id')
+  assert.ok(!session.lastText().includes('press'), 'mod id English suffix is removed from the picker')
+  const modOption = BUILTIN_STYLES.length + 1
+  assert.ok(BUILTIN_STYLES.length >= 19, 'all registered builtin Folia lyric styles are included')
+  assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} ${flow.version} ${modOption}`)), 'all registered builtin styles + the installed mod style')
+  assert.ok(session.lastText().includes(encodeURIComponent(`smback ${flow.id} ${flow.version}`)), 'style table has a back-to-song button')
+  assert.ok(session.lastText().includes('| 样式 | 样式 | 样式 | 样式 |'), 'style grid has four columns with no row-number/source columns')
+  assert.ok(!session.lastText().includes('| # |'), 'no row-number header')
+  assert.ok(!session.lastText().includes('本地模组'), 'no mod/builtin source labels')
+  assert.ok(!session.lastText().includes('选它'), 'redundant 选它 buttons are removed')
+  assert.ok(!session.lastText().includes('点样式名') && !session.lastText().includes('自动排列') && !session.lastText().includes('不会被撤回'), 'style grid has no verbose hint paragraph')
+  assert.ok(session.lastText().includes(encodeURIComponent('调谐')), 'the Chinese style name itself is the command-input button label')
+  // First grid row contains styles 1, 2, 3, 4 as buttons in left-to-right order.
+  const text = session.lastText()
+  const pos1 = text.indexOf(encodeURIComponent('调谐'))
+  const pos2 = text.indexOf(encodeURIComponent('商籁'))
+  const pos3 = text.indexOf(encodeURIComponent('凝彩'))
+  const pos4 = text.indexOf(encodeURIComponent('绘光'))
+  assert.ok(pos1 >= 0 && pos2 > pos1 && pos3 > pos2 && pos4 > pos3, 'first four styles are auto-arranged in one row of four button cells')
+  for (const english of ['Tune', 'Sonnet', 'Tempera', 'Lumiere', 'Hanabi', 'Machi']) assert.ok(!text.includes(english), `picker removes English label ${english}`)
+  assert.equal(store.countJobsByStatus('queued'), 0)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+
+  // Stale replay of the first button cannot advance or charge.
+  const sendsBefore = session.sent.length
+  await service.pick(session, flow.id, 1, '2')
+  assert.equal(store.getFlow(flow.id)?.stage, 'style')
+  assert.match(session.lastText(), /过期/)
+  assert.equal(session.sent.length, sendsBefore + 1)
+
+  await service.pick(session, flow.id, flow.version, String(modOption))
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'preview')
+  assert.equal(session.recalled[1], stylePanelId, 'selecting a style recalls only the style Markdown panel')
+  assert.ok(!session.recalled.includes('msg-2'), 'original standalone lyric card is never recalled')
+  assert.equal(fake.previewCalls.length, 1)
+  assert.equal(fake.previewCalls[0].timeSec, 12, 'random()=0 picks first non-interlude lyric line at its midpoint')
+  assert.equal(fake.previewCalls[0].lyrics.lines.length, 3)
+  assert.equal(fake.previewCalls[0].styleMode, 'mod:letterpress:press')
+  assert.ok(fs.existsSync(flow.payload.previewPath as string))
+  assert.match(session.lastText(), /smconfirm/)
+  assert.ok(session.lastText().includes(encodeURIComponent(`smback ${flow.id} ${flow.version}`)), 'preview table has a back-to-style button')
+  assert.ok(session.lastText().includes(encodeURIComponent(`smtrial ${flow.id} ${flow.version}`)), 'preview offers a zero-charge trial render button')
+  assert.ok(session.lastText().includes(encodeURIComponent('试渲染5秒')))
+  assert.equal(session.lastText().match(/data:image\/png;base64/g)?.length, 1, 'preview confirmation panel carries the Folia frame and buttons')
+  assert.ok(!session.lastText().includes('ShareMusic 原版歌词卡'), 'original lyric card is not duplicated inside the preview panel')
+  assert.ok(!session.lastText().includes('点选只') && !session.lastText().includes('预览不计次') && !session.lastText().includes('生成失败自动退回'), 'preview confirmation panel only shows compact metadata and buttons')
+  assert.equal(flow.cardMessageId, `msg-${session.sent.length}`, 'the preview Markdown panel is tracked for back/confirm')
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0, 'preview is free')
+
+  Object.assign(session, { messageId: 'incoming-confirm-msg', timestamp: NOW, seq: 0, qq: { t: 'GROUP_MESSAGE_CREATE', id: 'incoming-event-1' } })
+  await service.confirm(session, flow.id, flow.version)
+  assert.equal(store.countJobsByStatus('queued'), 1)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 1)
+  assert.equal(fake.wakeCount, 1)
+  const job = store.getJobByFlow(flow.id)!
+  assert.equal(job.payload.styleMode, 'mod:letterpress:press')
+  assert.deepEqual(job.payload.modSources, { letterpress: '/tmp/letterpress' })
+  assert.deepEqual(job.payload.passiveReply, {
+    platform: 'qq', selfId: 'bot-1', channelId: 'group-1', guildId: 'group-1', userId: 'user-1', isDirect: false,
+    messageId: 'incoming-confirm-msg', timestamp: NOW, seq: 1, qq: { t: 'GROUP_MESSAGE_CREATE', id: 'incoming-event-1' },
+  }, 'confirmation stores the incoming QQ msg_id context and reserves msg_seq=1 for its own reply')
+  assert.equal(store.getFlow(flow.id)?.stage, 'submitted')
+  // A duplicate confirmation is idempotent and never charges again.
+  await service.confirm(session, flow.id, flow.version)
+  assert.equal(store.countJobsByStatus('queued'), 1)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 1)
+  assert.match(session.lastText(), /不会重复扣次/)
+
+  await service.progress(session)
+  assert.match(session.lastText(), /排队中.*0%/)
+  store.claimNextJob({ owner: 'w', leaseMs: 1000, now: NOW + 1 })
+  store.heartbeat(job.id, 'w', { now: NOW + 2, leaseMs: 1000, progress: 42, stage: 'rendering' })
+  assert.equal(store.getProgress(job.id, NOW + 3)?.percent, 42)
+  assert.equal(store.listJobsForUser('qq:bot-1:user-1')[0]?.id, job.id)
+  await service.progress(session, job.id.slice(-8))
+  assert.match(session.lastText(), /42%/)
+  store.close()
+})
+
+test('pure music is rejected immediately after selection, never previews, and never charges', async () => {
+  const { service, store, fake } = svc({ instrumental: true })
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '伴奏')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'expired')
+  assert.match(session.lastText(), /纯音乐/)
+  assert.equal(fake.previewCalls.length, 0)
+  assert.equal(store.countJobsByStatus('queued'), 0)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+  store.close()
+})
+
+test('preview render failure expires the flow without charging or creating a job', async () => {
+  const { service, store, fake } = svc({ previewThrows: true })
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  const style = flow.version
+  await service.pick(session, flow.id, style, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'expired')
+  assert.match(session.lastText(), /预览生成失败/)
+  assert.equal(fake.previewCalls.length, 1)
+  assert.equal(store.countJobsByStatus('queued'), 0)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+  store.close()
+})
+
+test('ordinary direct 点歌 branch recalls the search card, sends anonymous audio, and never charges', async () => {
+  const { service, store, fake } = svc()
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  const flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  assert.ok(session.lastText().includes(encodeURIComponent(`smplay ${flow.id} ${flow.version} 1`)))
+  await service.playDirect(session, flow.id, flow.version, 1)
+  assert.equal(store.getFlow(flow.id)?.stage, 'expired')
+  assert.equal(session.recalled[0], 'msg-1')
+  assert.match(session.lastText(), /"type":"audio".*cdn\.example\.test\/song\.mp3/)
+  assert.equal(fake.previewCalls.length, 0)
+  assert.equal(store.countJobsByStatus('queued'), 0)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+  // Replaying the same search card cannot send a second audio.
+  const sends = session.sent.length
+  await service.playDirect(session, flow.id, flow.version, 1)
+  assert.equal(session.sent.length, sends + 1)
+  assert.match(session.lastText(), /过期|已处理/)
+  store.close()
+})
+
+test('返回上一级 works from style to reissued candidate list and from preview back to styles, without charging', async () => {
+  const { service, store, fake } = svc()
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  const candidateCalls = fake.candidateCalls.length
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'style')
+  const styleVersion = flow.version
+  const originalLyricCardId = 'msg-2'
+  const firstStylePanelId = flow.cardMessageId!
+  assert.notEqual(firstStylePanelId, originalLyricCardId)
+  // Stale version of the back button is rejected and changes nothing.
+  await service.back(session, flow.id, styleVersion - 1)
+  assert.equal(store.getFlow(flow.id)?.stage, 'style')
+  assert.match(session.lastText(), /过期|已经处理/)
+  // Back from style to the original candidate list, recalling the style card.
+  await service.back(session, flow.id, styleVersion)
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'song')
+  assert.equal(flow.version, styleVersion + 1)
+  assert.equal(session.recalled.at(-1), firstStylePanelId)
+  assert.ok(!session.recalled.includes(originalLyricCardId), 'back recalls the style MD panel, not the standalone original lyric card')
+  assert.equal(fake.candidateCalls.length, candidateCalls, 'reissues cached original list card instead of regenerating it')
+  assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} ${flow.version} 1`)))
+  assert.ok(session.lastText().indexOf('data:image/png;base64') < session.lastText().indexOf('序号'))
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+  // Replaying the old style option cannot jump forward from the restored song step.
+  await service.pick(session, flow.id, styleVersion, String(BUILTIN_STYLES.length + 1))
+  assert.equal(store.getFlow(flow.id)?.stage, 'song')
+  // Choose again, reach preview, then go back from preview to styles.
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'style')
+  const secondLyricCardId = `msg-${session.sent.length - 1}`
+  const secondStylePanelId = flow.cardMessageId!
+  assert.equal((session.sent.at(-2) as h).type, 'img', 'choosing a song again posts its lyric card as another standalone image')
+  assert.ok(!session.recalled.includes(secondLyricCardId))
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'preview')
+  const previewVersion = flow.version
+  const uiMessageId = flow.cardMessageId!
+  assert.notEqual(uiMessageId, secondLyricCardId)
+  assert.equal(session.recalled.at(-1), secondStylePanelId, 'style selection recalls only its MD panel')
+  await service.back(session, flow.id, previewVersion)
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'style')
+  assert.equal(flow.version, previewVersion + 1)
+  assert.ok(session.recalled.includes(uiMessageId), 'back recalls the interactive button message')
+  assert.ok(!session.recalled.includes(secondLyricCardId), 'original standalone lyric card remains after preview back')
+  assert.ok(!session.recalled.includes(originalLyricCardId), 'earlier standalone lyric card also remains')
+  assert.ok(session.events.indexOf(`recall:${uiMessageId}`) < session.events.indexOf(`send:msg-${session.sent.length}`), 'preview MD panel recalled before reissuing style panel')
+  assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} ${flow.version} 1`)))
+  assert.ok(session.lastText().includes(encodeURIComponent(`smback ${flow.id} ${flow.version}`)))
+  // Neither the old confirm button nor the old preview-back button can act now.
+  await service.confirm(session, flow.id, previewVersion)
+  assert.equal(store.countJobsByStatus('queued'), 0)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+  // Selecting the style again produces a fresh preview and can be confirmed.
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'preview')
+  await service.confirm(session, flow.id, flow.version)
+  assert.equal(store.countJobsByStatus('queued'), 1)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 1)
+  store.close()
+})
+
+test('all registered builtin and mod styles are shown at once in a four-column grid; deprecated paging does nothing', async () => {
+  const { service, store, fake } = svc({ modStyles: 30 })
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'style')
+  assert.equal((flow.payload.styles as any[]).length, BUILTIN_STYLES.length + 30)
+  const totalStyles = BUILTIN_STYLES.length + 30
+  assert.ok(session.lastText().includes(`| 样式 | 样式 | 样式 | 样式 |`), 'four column headers')
+  for (const option of [1, 19, 20, 21, 40, totalStyles]) {
+    assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} ${flow.version} ${option}`)), `style ${option} is visible on the single all-styles card`)
+  }
+  assert.ok(!session.lastText().includes(encodeURIComponent(`smpick ${flow.id} ${flow.version} ${totalStyles + 1}`)), 'no nonexistent option')
+  assert.ok(!session.lastText().includes('smstyle'), 'no previous/next paging commands remain')
+  assert.ok(!session.lastText().includes('上一页') && !session.lastText().includes('下一页') && !session.lastText().includes('第 1/3 页'))
+  assert.equal((session.lastText().match(/qqbot-cmd-input/g) ?? []).length, totalStyles + 1, 'all styles plus one back button in one Markdown card')
+  const page1Version = flow.version
+  const firstGridPanelId = flow.cardMessageId!
+  // Deprecated paging clicks from an old card only get a notice; nothing is recalled or invalidated.
+  const recalledBeforePage = session.recalled.length
+  await service.changeStylePage(session, flow.id, page1Version, '99')
+  assert.equal(store.getFlow(flow.id)?.version, page1Version)
+  await service.changeStylePage(session, flow.id, page1Version, '2')
+  assert.equal(store.getFlow(flow.id)?.version, page1Version)
+  assert.equal(session.recalled.length, recalledBeforePage)
+  assert.equal(store.getFlow(flow.id)?.cardMessageId, firstGridPanelId)
+  assert.match(session.lastText(), /已取消翻页/)
+  // Choose the last style -> real preview -> back shows all styles again on the single card.
+  await service.pick(session, flow.id, flow.version, String(totalStyles))
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'preview')
+  assert.equal(fake.previewCalls.at(-1).styleMode, `mod:demo${totalStyles - BUILTIN_STYLES.length}:stage`)
+  await service.back(session, flow.id, flow.version)
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'style')
+  assert.equal(flow.payload.stylePage, 1)
+  assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} ${flow.version} ${totalStyles}`)))
+  assert.ok(!session.lastText().includes('smstyle'))
+  assert.equal(store.countJobsByStatus('queued'), 0)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+  store.close()
+})
+
+test('styleButtonLabel strips trailing English names and mod ids, keeping Chinese labels', () => {
+  assert.equal(styleButtonLabel('调谐 Tune'), '调谐')
+  assert.equal(styleButtonLabel('绘光 Lumiere'), '绘光')
+  assert.equal(styleButtonLabel('星潮·银河 Stardrift'), '星潮·银河')
+  assert.equal(styleButtonLabel('活字印刷 · press'), '活字印刷')
+  assert.equal(styleButtonLabel('演示样式 2'), '演示样式 2')
+})
+
+test('five-second trial button renders a separate zero-charge job even when daily quota is exhausted; cache is bypassed', async () => {
+  const { service, store, fake } = svc()
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'preview')
+  assert.ok(session.lastText().includes(encodeURIComponent('试渲染5秒')))
+  assert.ok(session.lastText().includes(encodeURIComponent(`smtrial ${flow.id} ${flow.version}`)))
+  const usedBefore = store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used
+  await service.trial(session, flow.id, flow.version)
+  assert.equal(TRIAL_RENDER_SECONDS, 5)
+  const job = store.getJobByFlow(flow.id)!
+  assert.equal(job.payload.trialSeconds, 5)
+  assert.equal(job.maxAttempts, 1)
+  assert.equal(job.charged, false)
+  assert.equal(job.billingState, 'none')
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, usedBefore, 'trial does not consume any generation')
+  assert.match(session.lastText(), /试渲染前 5 秒/)
+  assert.match(session.lastText(), /不消耗次数/)
+  assert.equal(fake.wakeCount, 1)
+  const claimed = store.claimNextJob({ owner: 'trial-worker', leaseMs: 5000, now: NOW + 1 })!
+  const ready = store.completeJob(claimed.id, 'trial-worker', { resultPath: 'trial.mp4', now: NOW + 2 })
+  assert.equal(ready.billingState, 'none')
+  assert.equal(ready.charged, false)
+  assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, usedBefore)
+  store.close()
+})

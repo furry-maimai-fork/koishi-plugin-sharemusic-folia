@@ -1,0 +1,130 @@
+{{extend musicLayout}}
+
+{{block 'headerMeta'}}
+{{if searchTerm}}
+<div class="header-meta-pill search-pill">
+  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.34-4.34"/></svg>
+  <strong class="meta-pill-value">{{searchTerm}}</strong>
+</div>
+{{/if}}
+{{/block}}
+
+{{block 'content'}}
+<svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <symbol id="cover-disc" viewBox="0 0 48 48">
+      <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.52"/>
+      <circle cx="24" cy="24" r="13.5" fill="none" stroke="currentColor" stroke-width="1" opacity="0.28"/>
+      <circle cx="24" cy="24" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.65"/>
+      <circle cx="24" cy="24" r="2.5" fill="currentColor" opacity="0.72"/>
+    </symbol>
+    <symbol id="cover-note" viewBox="0 0 48 48">
+      <path d="M19 32.5V15.5l15-3v17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="15.5" cy="33" r="4" fill="currentColor" opacity="0.86"/>
+      <circle cx="30.5" cy="30" r="4" fill="currentColor" opacity="0.86"/>
+    </symbol>
+    <symbol id="tab-queue" viewBox="0 0 24 24">
+      <path d="M21 15V6" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+      <circle cx="18.5" cy="15.5" r="2.5" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.85"/>
+      <path d="M12 12H3M16 6H3M12 18H3" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+{{if song.length}}
+{{set cover0 = coverMeta && coverMeta[0] ? coverMeta[0].src : pic[0]}}
+{{set trans0 = !!(coverMeta && coverMeta[0] && coverMeta[0].isTransparent)}}
+{{set sheen0 = coverMeta && coverMeta[0] ? coverMeta[0].cdStyle : ''}}
+<article class="side-a-sleeve {{hasCovers ? '' : 'side-a-no-cover'}}" style="--track-color: {{(indexColors && indexColors[0]) || '#d6f8bf'}};">
+  <div class="side-a-vinyl {{trans0 ? 'is-transparent-cover' : ''}}">
+    <div class="side-a-disc cd-disc {{cover0 ? 'has-disc-label' : ''}} {{trans0 ? 'is-transparent-disc' : ''}}" {{if sheen0}}style="{{sheen0}}"{{/if}} aria-hidden="true">
+      {{if cover0}}<img class="cd-disc-label" src="{{cover0}}" alt="" width="88" height="88">{{/if}}
+      <span class="cd-disc-sheen"></span>
+      <span class="cd-disc-ring"></span>
+    </div>
+    <div class="cover-wrap side-a-cover {{cover0 ? '' : 'cover-missing'}} {{trans0 ? 'is-transparent-cover' : ''}}">
+      {{if cover0}}<img class="icon" src="{{cover0}}" alt="" width="104" height="104">{{/if}}
+    </div>
+    <span class="track-sticker side-a-sticker">01</span>
+  </div>
+  <div class="side-a-body">
+    <div class="side-a-copy">
+      <h2 class="side-a-title">{{song[0]}}</h2>
+      <p class="side-a-artist">{{zuozhe[0]}}</p>
+    </div>
+  </div>
+  <div class="side-a-action">
+    {{if duration[0]}}<span class="spec-dur"><svg class="dur-icon" width="11.5" height="11.5" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.5v3.7l2.5 1.45"/></svg>{{duration[0]}}</span>{{/if}}
+  </div>
+</article>
+
+{{if song.length > 1}}
+<section class="section-group" aria-label="更多曲目">
+  <div class="section-frame track-frame">
+    <div class="section-tab">
+      <h2 class="section-tab-title"><span class="section-tab-icon" aria-hidden="true"><svg width="20" height="20"><use href="#tab-queue"></use></svg></span>更多曲目</h2>
+      <span class="section-tab-meta">共 {{song.length - 1}} 首</span>
+    </div>
+    <ol class="track-grid {{song.length === 2 ? 'track-grid-single' : ((song.length - 1) % 2 !== 0 && (song.length - 1) % 3 === 0 ? 'track-grid-three' : '')}}">
+      {{each xvhao value index}}
+      {{if index >= 1}}
+      {{set coverItem = coverMeta && coverMeta[index] ? coverMeta[index].src : pic[index]}}
+      {{set transItem = !!(coverMeta && coverMeta[index] && coverMeta[index].isTransparent)}}
+      {{set sheenItem = coverMeta && coverMeta[index] ? coverMeta[index].cdStyle : ''}}
+      <li class="track-card {{hasCovers ? '' : 'track-card-no-cover'}}" style="--track-color: {{(indexColors && indexColors[index]) || '#cffeff'}};">
+        <div class="track-art-wrap {{transItem ? 'is-transparent-cover' : ''}}">
+          <div class="track-mini-disc cd-disc cd-disc-mini {{coverItem ? 'has-disc-label' : ''}} {{transItem ? 'is-transparent-disc' : ''}}" {{if sheenItem}}style="{{sheenItem}}"{{/if}} aria-hidden="true">
+            {{if coverItem}}<img class="cd-disc-label" src="{{coverItem}}" alt="" width="44" height="44">{{/if}}
+            <span class="cd-disc-sheen"></span>
+            <span class="cd-disc-ring"></span>
+          </div>
+          <div class="cover-wrap track-cover {{coverItem ? '' : 'cover-missing'}} {{transItem ? 'is-transparent-cover' : ''}}">
+            {{if coverItem}}<img class="icon" src="{{coverItem}}" alt="" width="50" height="50">{{/if}}
+          </div>
+          <span class="track-sticker track-card-sticker">{{value < 10 ? '0' + value : value}}</span>
+        </div>
+        <div class="track-info">
+          <div class="track-title">{{song[index]}}</div>
+          <div class="track-artist">{{zuozhe[index]}}</div>
+        </div>
+        <div class="track-action">
+          {{if duration[index]}}<span class="track-dur"><svg class="dur-icon" width="10.5" height="10.5" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.5v3.7l2.5 1.45"/></svg>{{duration[index]}}</span>{{/if}}
+        </div>
+      </li>
+      {{/if}}
+      {{/each}}
+    </ol>
+    {{if page > 1 || hasPrevious || hasNext}}
+    <div class="list-pagination" aria-label="分页提示">
+      <span class="list-page-badge">第 {{page || 1}} 页</span>
+      <span class="list-page-actions">
+        <span class="page-nav-item {{hasPrevious ? 'is-active' : 'is-disabled'}}">#上一页</span>
+        <span class="page-nav-sep" aria-hidden="true">·</span>
+        <span class="page-nav-item {{hasNext ? 'is-active' : 'is-disabled'}}">#下一页</span>
+        <span class="page-nav-sep" aria-hidden="true">·</span>
+        <span class="page-nav-item is-active">#第N页</span>
+      </span>
+    </div>
+    {{/if}}
+  </div>
+</section>
+{{else if page > 1 || hasPrevious || hasNext}}
+<div class="list-pagination list-pagination-standalone" aria-label="分页提示">
+  <span class="list-page-badge">第 {{page || 1}} 页</span>
+  <span class="list-page-actions">
+    <span class="page-nav-item {{hasPrevious ? 'is-active' : 'is-disabled'}}">#上一页</span>
+    <span class="page-nav-sep" aria-hidden="true">·</span>
+    <span class="page-nav-item {{hasNext ? 'is-active' : 'is-disabled'}}">#下一页</span>
+    <span class="page-nav-sep" aria-hidden="true">·</span>
+    <span class="page-nav-item is-active">#第N页</span>
+  </span>
+</div>
+{{/if}}
+{{else}}
+<section class="empty-list section-frame">
+  <svg class="empty-disc" width="54" height="54" viewBox="0 0 48 48" aria-hidden="true"><use href="#cover-disc"/></svg>
+  <h2 class="empty-title">未找到相关曲目</h2>
+  <p class="empty-desc">{{if searchTerm}}未匹配到“{{searchTerm}}”的结果，{{/if}}试试换个关键词，或在 #点歌 后指定其他平台</p>
+</section>
+{{/if}}
+{{/block}}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 740" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="edge">{{stops}}</linearGradient>
+      <linearGradient id="fade" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".92"/><stop offset=".3" stop-color="#fff" stop-opacity=".84"/><stop offset=".52" stop-color="#fff" stop-opacity=".56"/><stop offset=".72" stop-color="#fff" stop-opacity=".25"/><stop offset=".88" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <mask id="edge-mask"><rect width="900" height="740" fill="url(#fade)"/></mask>
+      <filter id="edge-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="46"/></filter>
+    </defs>
+    <g mask="url(#edge-mask)"><rect x="-100" y="-110" width="1100" height="960" fill="url(#edge)" filter="url(#edge-soft)"/></g>
+  </svg>
