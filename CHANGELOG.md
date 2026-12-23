@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2 — 2026-12-24
+
+- Real animated style previews: 19 bundled GIFs in `assets/previews/` are rendered from the actual Folia runtime with 18 frames per 3s loop across two lyric changes. Selecting a builtin now shows its bundled animation (no per-startup render). Local mod styles render once per client digest at startup and persist in `artifacts/previews/mods`; same digest is loaded from disk, changed digest renders again. Preview panel now carries the animated GIF.
+- Mod styles and Nebbia always use the theme background even when global background is transparent.
+- Free trial now picks a lyric-change window (lead-in + boundary + progression) instead of the beginning; audio, spectrum, video and trim all share the chosen song-time offset.
+- Preview action table headers/buttons: `请选择操作 | 试渲染 | 全曲 | 自定义 | 返回上一步`. `自定义` fills editable `smrange <flowId> <version> 00:00-00:60`; user replaces the range before sending. Parsed ranges are bounds-checked, charged as a normal generation, clipped audio/video exactly, and bypass full-song cache.
+
 ## 0.4.1 — 2026-12-24
 
 - Diorama line-change fly-through: at a new active lyric line, the export capture now pre-rolls 160 ms of virtual camera follow time toward the new shot before exposing the boundary frame. This removes the old hard reframe and lets camera position/velocity carry continuously into the next line.

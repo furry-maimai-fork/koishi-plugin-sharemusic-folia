@@ -16,7 +16,7 @@ export class ContentAddressedExecutor implements JobExecutor {
   async run(context: ExecutionContext): Promise<ExecutionResult> {
     // Trial clips are only five seconds. Never return a cached full video for them, and never overwrite
     // the full-song cache entry with a trial artifact.
-    if (Number(context.job.payload.trialSeconds) > 0) return this.inner.run(context)
+    if (Number(context.job.payload.trialSeconds) > 0 || context.job.payload.renderRange) return this.inner.run(context)
     const key = renderKeyFor(context.job.payload, this.config)
     const cached = this.cachePath(key)
     try {

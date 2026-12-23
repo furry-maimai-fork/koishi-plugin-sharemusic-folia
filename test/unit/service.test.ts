@@ -160,7 +160,12 @@ test('full A-scheme flow: table buttons fill commands, old cards recall, real si
   assert.match(session.lastText(), /smconfirm/)
   assert.ok(session.lastText().includes(encodeURIComponent(`smback ${flow.id} ${flow.version}`)), 'preview table has a back-to-style button')
   assert.ok(session.lastText().includes(encodeURIComponent(`smtrial ${flow.id} ${flow.version}`)), 'preview offers a zero-charge trial render button')
-  assert.ok(session.lastText().includes(encodeURIComponent('试渲染5秒')))
+  assert.ok(session.lastText().includes(encodeURIComponent('试渲染')))
+  assert.ok(session.lastText().includes('请选择操作'))
+  assert.ok(session.lastText().includes('全曲'))
+  assert.ok(session.lastText().includes('自定义'))
+  assert.ok(session.lastText().includes('返回上一步'))
+  assert.ok(session.lastText().includes(encodeURIComponent('smrange ')) && session.lastText().includes(encodeURIComponent('00:00-00:60')))
   assert.equal(session.lastText().match(/data:image\/png;base64/g)?.length, 1, 'preview confirmation panel carries the Folia frame and buttons')
   assert.ok(!session.lastText().includes('ShareMusic 原版歌词卡'), 'original lyric card is not duplicated inside the preview panel')
   assert.ok(!session.lastText().includes('点选只') && !session.lastText().includes('预览不计次') && !session.lastText().includes('生成失败自动退回'), 'preview confirmation panel only shows compact metadata and buttons')
@@ -384,7 +389,7 @@ test('five-second trial button renders a separate zero-charge job even when dail
   await service.pick(session, flow.id, flow.version, '1')
   flow = store.getFlow(flow.id)!
   assert.equal(flow.stage, 'preview')
-  assert.ok(session.lastText().includes(encodeURIComponent('试渲染5秒')))
+  assert.ok(session.lastText().includes(encodeURIComponent('试渲染')))
   assert.ok(session.lastText().includes(encodeURIComponent(`smtrial ${flow.id} ${flow.version}`)))
   const usedBefore = store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used
   await service.trial(session, flow.id, flow.version)
@@ -395,7 +400,7 @@ test('five-second trial button renders a separate zero-charge job even when dail
   assert.equal(job.charged, false)
   assert.equal(job.billingState, 'none')
   assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, usedBefore, 'trial does not consume any generation')
-  assert.match(session.lastText(), /试渲染前 5 秒/)
+  assert.match(session.lastText(), /已开始试渲染/)
   assert.match(session.lastText(), /不消耗次数/)
   assert.equal(fake.wakeCount, 1)
   const claimed = store.claimNextJob({ owner: 'trial-worker', leaseMs: 5000, now: NOW + 1 })!

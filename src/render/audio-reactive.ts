@@ -142,11 +142,13 @@ export function analyzePcmReactive(
 /** Decode the actual downloaded audio with FFmpeg into mono PCM, then compute all video-frame features. */
 export async function analyzeAudioReactive(
   audioPath: string,
-  options: { fps: number; frameCount: number; ffmpegPath: string; signal?: AbortSignal; sampleRate?: number; fftSize?: number; maxSeconds?: number },
+  options: { fps: number; frameCount: number; ffmpegPath: string; signal?: AbortSignal; sampleRate?: number; fftSize?: number; maxSeconds?: number; startSec?: number },
 ): Promise<AudioReactiveTimeline> {
   const sampleRate = options.sampleRate ?? REACTIVE_SAMPLE_RATE
   const pcm = await new Promise<Float32Array>((resolve, reject) => {
-    const args = ['-v', 'error', '-nostdin', '-i', audioPath, '-vn']
+    const args = ['-v', 'error', '-nostdin']
+    if (Number.isFinite(options.startSec) && Number(options.startSec) > 0) args.push('-ss', String(options.startSec))
+    args.push('-i', audioPath, '-vn')
     if (Number.isFinite(options.maxSeconds) && Number(options.maxSeconds) > 0) args.push('-t', String(options.maxSeconds))
     args.push('-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', 'pipe:1')
     const child = spawn(options.ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })

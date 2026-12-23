@@ -32,6 +32,8 @@ export interface VideoEncodeOptions {
   audioFrame?: (frame: number, tSec: number) => FoliaAudioFrame | null
   /** Trial clips: stop both video and audio at durationSec even though the input soundtrack is the full song. */
   trimToDuration?: boolean
+  /** Song-time offset for frame 0 and the matching audio segment (used by lyric-change trials). */
+  startSec?: number
   onProgress?: (info: { frame: number; totalFrames: number; percent: number; stage: 'rendering' | 'encoding' | 'muxing' }) => void
   signal?: AbortSignal
   now?: () => number
@@ -72,12 +74,14 @@ export function buildFfmpegArgs(options: Omit<VideoEncodeOptions, 'source' | 'on
   const args = [
     '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
     '-f', 'image2pipe', '-framerate', String(fps), '-vcodec', 'png', '-i', 'pipe:0',
-    '-i', options.audioPath,
+  ]
+  if (options.startSec && options.startSec > 0) args.push('-ss', String(options.startSec))
+  args.push('-i', options.audioPath,
     '-map', '0:v:0', '-map', '1:a:0',
     '-frames:v', String(totalFrames),
     '-c:v', 'libx264', '-preset', options.preset ?? 'veryfast', '-crf', String(options.crf ?? 24),
     '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-g', String(Math.max(1, fps * 2)),
-  ]
+  )
   if (options.maxVideoBitrateKbps && options.maxVideoBitrateKbps > 0) {
     args.push('-maxrate', `${Math.floor(options.maxVideoBitrateKbps)}k`, '-bufsize', `${Math.floor(options.maxVideoBitrateKbps * 2)}k`)
   }
@@ -128,7 +132,7 @@ export async function encodeRenderedVideo(options: VideoEncodeOptions): Promise<
   try {
     for (let frame = 0; frame < totalFrames; frame += 1) {
       if (options.signal?.aborted) throw new Error('RENDER_ABORTED')
-      const tSec = frame / options.fps
+      const tSec = (options.startSec ?? 0) + frame / options.fps
       const png = await options.source.captureFramePng(tSec, options.audioFrame?.(frame, tSec) ?? null)
       if (!png || png.length < 8) throw new Error(`FRAME_CAPTURE_EMPTY: frame ${frame}`)
       await writeFrame(child.stdin, png)

@@ -14,6 +14,8 @@ import { FoliaBrowserRenderer, FoliaRenderError } from './folia-browser'
 import { probeDurationSeconds, probeBinaryPath } from './media'
 import { encodeRenderedVideo } from './video'
 import { analyzeAudioReactive } from './audio-reactive'
+import { effectiveBackgroundMode } from './style-background'
+import { chooseTrialWindow } from '../core/selection'
 
 interface WorkerJob {
   id: string
@@ -110,8 +112,19 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
     }
     // Free test render: only the first five seconds of the real song/style, no quota reservation involved.
     const trialSeconds = Math.max(0, Number(payload.trialSeconds) || 0)
-    const renderDurationSec = trialSeconds > 0 ? Math.min(durationSec, trialSeconds) : durationSec
     const isTrial = trialSeconds > 0
+    const rawRange = payload.renderRange as { startSec?: unknown; endSec?: unknown } | null | undefined
+    const rangeStart = Number(rawRange?.startSec), rangeEnd = Number(rawRange?.endSec)
+    const isRange = !isTrial && Number.isFinite(rangeStart) && Number.isFinite(rangeEnd) && rangeStart >= 0 && rangeEnd > rangeStart
+    const renderDurationSec = isTrial ? Math.min(durationSec, trialSeconds) : isRange ? Math.min(durationSec - rangeStart, rangeEnd - rangeStart) : durationSec
+    const isClip = isTrial || isRange
+    const savedTrialStart = Number(payload.trialStartSec)
+    const trialWindow = isTrial
+      ? (Number.isFinite(savedTrialStart) && savedTrialStart >= 0 && savedTrialStart + renderDurationSec <= durationSec + 0.05
+          ? { startSec: savedTrialStart } : chooseTrialWindow(lyrics.lines as any, durationSec, renderDurationSec))
+      : { startSec: 0 }
+    const renderStartSec = isRange ? rangeStart : trialWindow.startSec
+    const renderBackground = effectiveBackgroundMode(config.render.background, payload.styleMode)
 
     const theme = resolveChosenTheme(payload.themeSnapshot, config.theme.preferMode, config.limits.timezone)
     const modSources = payload.modSources && typeof payload.modSources === 'object' ? payload.modSources as Record<string, string> : {}
@@ -121,9 +134,9 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       browserPath: config.render.browserPath || undefined,
       width: config.render.width,
       height: config.render.height,
-      defaultBackgroundMode: config.render.background === 'transparent' ? 'none' : 'theme',
+      defaultBackgroundMode: renderBackground,
       backend: config.render.backend,
-      opaqueBackdrop: config.render.background === 'transparent',
+      opaqueBackdrop: renderBackground === 'none',
       defaultPreviewWarmupMs: 250,
     })
     progress(4, 'configuring_visualizer')
@@ -132,19 +145,19 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       visualizerMode: payload.styleMode,
       theme,
       songMeta: { title: song.title, artist: Array.isArray(song.artists) ? song.artists.map((a: any) => a.name ?? a).join(' / ') : String(song.artist ?? ''), duration: durationSec },
-      startSec: 0,
-      backgroundMode: config.render.background === 'transparent' ? 'none' : 'theme',
-      transparent: config.render.background === 'transparent',
+      startSec: renderStartSec,
+      backgroundMode: renderBackground,
+      transparent: renderBackground === 'none',
     })
     // Give async Pixi text/scene compilation a real-time warm-up before frame 0.
-    await renderer.settleAt(0, 4500)
+    await renderer.settleAt(renderStartSec, 4500)
 
     const audioBitrateBps = config.render.audioBitrateKbps * 1000
     const totalVideoFrames = Math.max(1, Math.ceil(renderDurationSec * config.render.fps))
     progress(4, 'analyzing_audio')
     const reactive = await analyzeAudioReactive(audioPath, {
       fps: config.render.fps, frameCount: totalVideoFrames, ffmpegPath: config.render.ffmpegPath || 'ffmpeg', signal: controller.signal,
-      ...(isTrial ? { maxSeconds: renderDurationSec } : {}),
+      ...(isClip ? { maxSeconds: renderDurationSec, startSec: renderStartSec } : {}),
     })
     progress(4, 'configuring_visualizer')
     let budget = calculateBitrateBudget({ durationSeconds: renderDurationSec, maxBytes: QQ_FILE_HARD_LIMIT_BYTES, audioBitrateBps, minVideoBitrateBps: 64_000 })
@@ -168,7 +181,8 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       audioBitrateKbps: config.render.audioBitrateKbps,
       maxVideoBitrateKbps,
       audioFrame: frame => reactive.frame(frame),
-      trimToDuration: isTrial,
+      trimToDuration: isClip,
+      startSec: renderStartSec,
       signal: controller.signal,
       onProgress: (info) => {
         if (info.percent === lastReported && info.stage === 'rendering') return
@@ -182,7 +196,7 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       result: {
         resultPath: encoded.resultPath,
         thumbnailPath: typeof payload.previewPath === 'string' ? payload.previewPath : null,
-        payloadPatch: { durationSec: renderDurationSec, sizeBytes: encoded.sizeBytes, frameCount: encoded.frameCount, totalFrames: encoded.frameCount, renderedFrames: encoded.frameCount, encodeElapsedMs: encoded.encodeElapsedMs, audioSource: audio.source },
+        payloadPatch: { durationSec: renderDurationSec, renderStartSec, sizeBytes: encoded.sizeBytes, frameCount: encoded.frameCount, totalFrames: encoded.frameCount, renderedFrames: encoded.frameCount, encodeElapsedMs: encoded.encodeElapsedMs, audioSource: audio.source },
       },
     })
   } catch (error) {

@@ -16,6 +16,16 @@ export const QQ_MARKDOWN_IMAGE_MAX_BYTES = 10 * 1024 * 1024
 /** 十进制 10MB 仅作为说明；真正用于素材校验的是上面的 10 MiB。 */
 export const QQ_MARKDOWN_IMAGE_MAX_BASE64_LENGTH = Math.ceil(QQ_MARKDOWN_IMAGE_MAX_BYTES / 3) * 4
 export const PNG_DATA_URI_PREFIX = 'data:image/png;base64,'
+export const GIF_DATA_URI_PREFIX = 'data:image/gif;base64,'
+
+/** Animated GIF attachment for QQ Markdown image tags (same size/format boundary as PNG uploads). */
+export function toGifDataUri(gif: Uint8Array | Buffer): string {
+  const bytes = Buffer.from(gif.buffer, gif.byteOffset, gif.byteLength)
+  if (!bytes.length || bytes.length > QQ_MARKDOWN_IMAGE_MAX_BYTES) throw new RangeError('GIF 动图超出 QQ Markdown 单图大小上限')
+  const header = bytes.subarray(0, 6).toString('ascii')
+  if (header !== 'GIF87a' && header !== 'GIF89a') throw new TypeError('toGifDataUri: 输入不是有效 GIF')
+  return `${GIF_DATA_URI_PREFIX}${bytes.toString('base64')}`
+}
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const
 

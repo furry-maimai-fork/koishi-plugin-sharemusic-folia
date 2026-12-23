@@ -2,6 +2,7 @@
 
 import type { PreviewRenderer, PreviewRendererInput } from '../service'
 import { FoliaBrowserRenderer } from './folia-browser'
+import { effectiveBackgroundMode } from './style-background'
 
 export interface SingleFramePreviewOptions {
   runtimeDir: string
@@ -21,14 +22,15 @@ export class FoliaSingleFramePreviewRenderer implements PreviewRenderer {
   constructor(private readonly options: SingleFramePreviewOptions) {}
 
   async renderPreviewPng(input: PreviewRendererInput): Promise<Buffer> {
+    const backgroundMode = effectiveBackgroundMode(this.options.background ?? 'transparent', input.styleMode)
     const renderer = new FoliaBrowserRenderer({
       runtimeDir: this.options.runtimeDir,
       browserPath: this.options.browserPath || undefined,
       width: this.options.width,
       height: this.options.height,
-      defaultBackgroundMode: this.options.background === 'theme' ? 'theme' : 'none',
+      defaultBackgroundMode: backgroundMode,
       backend: this.options.backend,
-      opaqueBackdrop: this.options.background !== 'theme',
+      opaqueBackdrop: backgroundMode === 'none',
       mods: this.options.getMods(),
       onWarning: this.options.onWarning,
     })
@@ -43,8 +45,8 @@ export class FoliaSingleFramePreviewRenderer implements PreviewRenderer {
           duration: input.song.durationMs / 1000,
         },
         startSec: input.timeSec,
-        backgroundMode: this.options.background === 'theme' ? 'theme' : 'none',
-        transparent: this.options.background !== 'theme',
+        backgroundMode,
+        transparent: backgroundMode === 'none',
       })
       await renderer.settleAt(input.timeSec, this.options.settleMs ?? 4500)
       return await renderer.captureFramePng(input.timeSec)

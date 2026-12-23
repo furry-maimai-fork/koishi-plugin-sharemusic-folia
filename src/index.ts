@@ -16,6 +16,7 @@ import { createModRegistry, type ModRegistry, type ModRecord } from './mods'
 import { WorkerPoolExecutor } from './render/worker-executor'
 import { ContentAddressedExecutor } from './render/cached-executor'
 import { FoliaSingleFramePreviewRenderer } from './render/preview-renderer'
+import { ModAnimatedPreviewCache } from './render/animated-preview'
 import { transcodeForQq } from './render/transcode'
 import { deliverMedia } from './delivery/koishi'
 import { describeDeliveryError } from './delivery/diagnose'
@@ -158,6 +159,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     getMods: () => modSources(registry.getSnapshot().records),
     onWarning: (message) => logger.debug(message),
   })
+  const animatedPreviews = new ModAnimatedPreviewCache(config, paths, registry, message => logger.info(message))
+  // Builtin GIFs are bundled. Only local mods without a current digest cache are rendered, at most once per digest.
+  void animatedPreviews.warmUp().catch(error => logger.warn('模组动态预览预热失败：%s', error instanceof Error ? error.message : String(error)))
   const executor = new WorkerPoolExecutor({
     config,
     paths,
@@ -244,7 +248,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const bytes = fs.statSync(job.resultPath).size
       const filename = friendlyFilename(job)
       const trialSeconds = Math.max(0, Number(job.payload.trialSeconds) || 0)
-      const expectedMs = trialSeconds > 0 ? trialSeconds * 1000 : Number((job.payload.song as { durationMs?: unknown } | undefined)?.durationMs)
+      const range = job.payload.renderRange as { startSec?: unknown; endSec?: unknown } | null | undefined
+      const rangeMs = Number(range?.endSec) > Number(range?.startSec) ? (Number(range?.endSec) - Number(range?.startSec)) * 1000 : 0
+      const expectedMs = trialSeconds > 0 ? trialSeconds * 1000 : rangeMs > 0 ? rangeMs : Number((job.payload.song as { durationMs?: unknown } | undefined)?.durationMs)
       if (Number.isFinite(expectedMs) && expectedMs > 0) {
         let actualSec: number | undefined
         try {
@@ -312,7 +318,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         try { fs.rmSync(result.src, { force: true }) } catch { /* temp cleanup is best effort */ }
       }
       store.markJobDelivered(job.id, Date.now())
-      logger.info('已交付%s Folia 视频：任务 %s（%s 字节，%s）', trialSeconds > 0 ? `${trialSeconds} 秒试渲染` : '全曲', job.id, bytes, sentAs === 'video' ? '视频消息' : sentAs === 'file' ? 'MP4 文件消息' : '富媒体消息')
+      logger.info('已交付%s Folia 视频：任务 %s（%s 字节，%s）', trialSeconds > 0 ? `${trialSeconds} 秒试渲染` : rangeMs > 0 ? `时间轴 ${Math.round(rangeMs / 1000)} 秒` : '全曲', job.id, bytes, sentAs === 'video' ? '视频消息' : sentAs === 'file' ? 'MP4 文件消息' : '富媒体消息')
     } catch (error) {
       // The file may vanish during probe/upload (manual cleanup, disk issue). Retrying forever cannot succeed.
       if (job.resultPath && !fs.existsSync(job.resultPath)) {
@@ -386,7 +392,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     debug: message => logger.debug(message),
   }
   const service = new ShareMusicBotService({
-    store, config, paths, music, themeLookup, previewRenderer,
+    store, config, paths, music, themeLookup, previewRenderer, animatedPreviews,
     candidateCardRenderer: (entries, options) => renderCandidateListCard({
       songs: entries,
       keyword: options?.keyword,
@@ -448,6 +454,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     .action(async ({ session }, flowId, version) => {
       if (!session) return
       await service.trial(asSession(session), String(flowId ?? ''), String(version ?? ''))
+    })
+  ctx.command('smrange <flowId:string> <version:string> <range:string>', '按时间轴渲染所选区间（由预览面板按钮填入后修改）')
+    .action(async ({ session }, flowId, version, range) => {
+      if (!session) return
+      await service.range(asSession(session), String(flowId ?? ''), String(version ?? ''), String(range ?? ''))
     })
   ctx.command('smplay <flowId:string> <version:string> <option:string>', '直接匿名点歌（由搜索表格按钮填入，不占视频次数）')
     .action(async ({ session }, flowId, version, option) => {

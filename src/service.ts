@@ -14,12 +14,15 @@ import {
   backCommand,
   confirmCommand,
   choosePreviewTime,
+  chooseTrialWindow,
   hasRenderableLyricText,
   optionCommand,
   playCommand,
   parseSearchInput,
   scopeKeyOf,
   trialCommand,
+  timelineCommand,
+  parseTimelineRange,
   userKeyOf,
 } from './core/selection'
 import {
@@ -30,6 +33,7 @@ import {
   TooManyPendingError,
 } from './core/store'
 import type { FlowRecord, JobRecord, SubmitJobResult } from './core/types'
+import type { AnimatedPreviewProvider } from './render/animated-preview'
 import {
   buildCommandInput,
   buildSelectionText,
@@ -37,6 +41,7 @@ import {
   formatNoActiveJobText,
   formatProgressText,
   toPngDataUri,
+  toGifDataUri,
 } from './ui/markdown'
 import { BUILTIN_STYLES as FOLIA_BUILTIN_STYLES } from './render/builtin-styles'
 import { afterImmediateConfirmation, capturePassiveReply } from './delivery/passive'
@@ -104,6 +109,8 @@ export interface BotServiceDeps {
   getStyles?: () => StyleOption[]
   getModSources?: () => Record<string, string>
   getModFingerprint?: () => Record<string, string>
+  /** Bundled/cached real animated GIF previews (builtin assets + digest-keyed mod cache). */
+  animatedPreviews?: AnimatedPreviewProvider
   wakeScheduler?: () => void
   onJobCreated?: (job: JobRecord) => void
   logger?: ServiceLogger
@@ -245,10 +252,10 @@ export class ShareMusicBotService {
     return userKeyOf({ platform: session.platform ?? 'qq', selfId: session.selfId, userId: session.userId ?? 'unknown' })
   }
 
-  private async sendMarkdown(session: BotSessionLike, content: string, images: Array<{ png: Uint8Array | Buffer; alt: string }>): Promise<string | undefined> {
+  private async sendMarkdown(session: BotSessionLike, content: string, images: Array<{ png?: Uint8Array | Buffer; gif?: Uint8Array | Buffer; alt: string }>): Promise<string | undefined> {
     const children: h[] = [h.text(`${content.trimEnd()}\n\n`)]
     for (const image of images) {
-      children.push(h.image(toPngDataUri(image.png), { alt: image.alt }))
+      children.push(h.image(image.gif ? toGifDataUri(image.gif) : toPngDataUri(image.png!), { alt: image.alt }))
       children.push(h.text('\n\n'))
     }
     return sentMessageId(await session.send(h('markdown', {}, ...children)))
@@ -602,16 +609,24 @@ export class ShareMusicBotService {
     try {
       const song = flow.payload.song as Song
       const lyrics = flow.payload.lyrics as LyricDocument
-      const previewTime = choosePreviewTime(lyrics.lines, this.random)
-      const themeResult = await this.themeLookup.lookup({ title: song.title, artist: artistTextOf(song).replace(/ \/ /g, '、'), lyricText: lyrics.lines.map(line => line.fullText).join('\n') })
-      const snapshot = this.config.theme.keywordColoring ? themeResult.snapshot : stripKeywordColors(themeResult.snapshot)
-      const chosenTheme = getThemeForMode(snapshot, previewBranch(this.config.theme.preferMode, this.now(), this.config.limits.timezone))
-      const previewPng = await this.previewRenderer.renderPreviewPng({
-        song, lyrics, styleMode: style.mode, theme: chosenTheme, timeSec: previewTime.timeSec,
-      })
-      const previewPath = path.join(this.paths.artifactsDir, 'previews', `${flow.id}-${picked.version}.png`)
-      fs.mkdirSync(path.dirname(previewPath), { recursive: true })
-      fs.writeFileSync(previewPath, previewPng)
+      const animated = await this.deps.animatedPreviews?.previewFor(style)
+      let previewTime: ReturnType<typeof choosePreviewTime> | null = null
+      let snapshot: ThemeSnapshot | null = null
+      let themeResult: Awaited<ReturnType<ThemeLookup['lookup']>> | null = null
+      let previewPath: string
+      let previewPng: Buffer | null = null
+      if (animated) {
+        previewPath = animated.path
+      } else {
+        previewTime = choosePreviewTime(lyrics.lines, this.random)
+        themeResult = await this.themeLookup.lookup({ title: song.title, artist: artistTextOf(song).replace(/ \/ /g, '、'), lyricText: lyrics.lines.map(line => line.fullText).join('\n') })
+        snapshot = this.config.theme.keywordColoring ? themeResult.snapshot : stripKeywordColors(themeResult.snapshot)
+        const chosenTheme = getThemeForMode(snapshot, previewBranch(this.config.theme.preferMode, this.now(), this.config.limits.timezone))
+        previewPng = await this.previewRenderer.renderPreviewPng({ song, lyrics, styleMode: style.mode, theme: chosenTheme, timeSec: previewTime.timeSec })
+        previewPath = path.join(this.paths.artifactsDir, 'previews', `${flow.id}-${picked.version}.png`)
+        fs.mkdirSync(path.dirname(previewPath), { recursive: true })
+        fs.writeFileSync(previewPath, previewPng)
+      }
       const ready = this.store.completeFlowStage({
         flowId: flow.id,
         expectedVersion: picked.version,
@@ -620,29 +635,32 @@ export class ShareMusicBotService {
         nextStage: 'preview',
         payloadPatch: {
           themeSnapshot: snapshot,
-          themeStatus: themeResult.status,
-          themeReason: themeResult.reason,
+          themeStatus: themeResult?.status ?? 'preview',
+          themeReason: themeResult?.reason ?? null,
           previewPath,
-          previewTimeSec: previewTime.timeSec,
-          previewLineIndex: previewTime.lineIndex,
-          previewLineText: previewTime.lineText,
+          previewAnimated: Boolean(animated),
+          previewGifPath: animated?.path ?? null,
+          previewTimeSec: previewTime?.timeSec ?? null,
+          previewLineIndex: previewTime?.lineIndex ?? null,
+          previewLineText: previewTime?.lineText ?? null,
           pending: null,
         },
         now: this.now(),
         ttlMs: this.config.qq.cardTtlMs,
       })
       const hh = formatDuration(song.durationMs)
-      const trialBtn = buildCommandInput(trialCommand(flow.id, ready.version), '试渲染5秒')
-      const confirmBtn = buildCommandInput(confirmCommand(flow.id, ready.version), '确认生成全曲视频')
+      const trialBtn = buildCommandInput(trialCommand(flow.id, ready.version), '试渲染')
+      const rangeBtn = buildCommandInput(timelineCommand(flow.id, ready.version), '自定义')
+      const confirmBtn = buildCommandInput(confirmCommand(flow.id, ready.version), '全曲')
       const backBtn = buildCommandInput(backCommand(flow.id, ready.version), '返回上一步')
       const content = [
         `### Folia 全曲预览 · ${escapeMarkdownCell(song.title)}`,
         `> ${escapeMarkdownCell(artistTextOf(song))} · ${hh} · ${escapeMarkdownCell(style.label)}`,
-        `| 试渲染 | 确认 | 返回 |\n| --- | --- | --- |\n| ${trialBtn} | ${confirmBtn} | ${backBtn} |`,
+        `| 请选择操作 | 试渲染 | 全曲 | 自定义 | 返回上一步 |\n| --- | --- | --- | --- | --- |\n|  | ${trialBtn} | ${confirmBtn} | ${rangeBtn} | ${backBtn} |`,
       ].join('\n\n')
-      const sent = await this.sendMarkdown(session, content, [
-        { png: previewPng, alt: 'Folia 真实单帧预览' },
-      ])
+      const sent = await this.sendMarkdown(session, content, animated
+        ? [{ gif: animated.gif, alt: `${style.label} Folia 动态预览` }]
+        : [{ png: previewPng!, alt: 'Folia 真实单帧预览' }])
       if (sent) this.store.setFlowCard(flow.id, sent, this.now())
     } catch (error) {
       await this.expireAfterError(session, flow.id, picked.version, { pending: null, error: error instanceof Error ? error.message : String(error) })
@@ -652,7 +670,7 @@ export class ShareMusicBotService {
   }
 
   /** Koishi command `smconfirm`: one transaction checks quota, deducts 1 and enqueues the full-song job. */
-  async confirm(session: BotSessionLike, flowId: string, versionRaw: string | number, trialSeconds?: number): Promise<void> {
+  async confirm(session: BotSessionLike, flowId: string, versionRaw: string | number, trialSeconds?: number, customRange?: { startSec: number; endSec: number }): Promise<void> {
     let version: number
     try { version = parsePositiveInt(versionRaw, 'version') } catch {
       await session.send('确认指令无效。')
@@ -666,6 +684,17 @@ export class ShareMusicBotService {
       const trialClip = trialSeconds !== undefined && Number.isFinite(Number(trialSeconds)) && Number(trialSeconds) > 0
         ? Math.min(30, Math.trunc(Number(trialSeconds))) : 0
       const isTrial = trialClip > 0
+      const songDurationSec = Number(flow.payload.durationMs ?? (flow.payload.song as Song | undefined)?.durationMs ?? 0) / 1000
+      const renderRange = !isTrial && customRange && Number.isFinite(customRange.startSec) && Number.isFinite(customRange.endSec)
+        ? { startSec: customRange.startSec, endSec: customRange.endSec } : null
+      if (renderRange && (renderRange.startSec < 0 || renderRange.endSec <= renderRange.startSec
+        || (songDurationSec > 0 && renderRange.endSec > songDurationSec + 0.05))) {
+        await session.send(`时间轴超出可渲染范围。本曲约 ${formatDuration(songDurationSec * 1000)}，请重新点时间轴按钮并替换区间；本次不扣次。`)
+        return
+      }
+      const trialWindow = isTrial && flow.payload.lyrics
+        ? chooseTrialWindow((flow.payload.lyrics as LyricDocument).lines, Number(flow.payload.durationMs ?? (flow.payload.song as Song | undefined)?.durationMs ?? 0) / 1000, trialClip)
+        : null
       // The confirmation reply itself consumes the first msg_seq. Reserve it now so the eventual
       // video/failure notice can continue as a passive reply to this same user command.
       const passiveReply = afterImmediateConfirmation(session, capturePassiveReply(session, this.now()))
@@ -688,7 +717,8 @@ export class ShareMusicBotService {
           modFingerprint: this.deps.getModFingerprint?.() ?? {},
           requestedAt: this.now(),
           passiveReply,
-          ...(isTrial ? { trialSeconds: trialClip } : {}),
+          ...(isTrial ? { trialSeconds: trialClip, trialStartSec: trialWindow?.startSec ?? 0, trialChangeSec: trialWindow?.changeAtSec ?? null } : {}),
+          ...(renderRange ? { renderRange } : {}),
         },
       })
       if (result.duplicate || duplicate) {
@@ -699,8 +729,12 @@ export class ShareMusicBotService {
       this.deps.onJobCreated?.(result.job)
       const usage = this.store.getQuotaUsage(result.job.userKey, this.config.limits.dailyPerUser, this.now(), this.config.limits.timezone)
       const remain = bypass ? '主人豁免' : `今日剩余 ${usage.remaining}/${usage.limit} 次`
-      if (isTrial) {
-        await session.send(`已开始试渲染前 ${trialClip} 秒真实的 Folia 视频（任务 ${result.job.id.slice(-8)}）。试渲染不消耗次数，完成后直接发到本群；发送 /进度 查看进度。`)
+      if (renderRange) {
+        const label = `${formatDuration(renderRange.startSec * 1000)}–${formatDuration(renderRange.endSec * 1000)}`
+        await session.send(`已确认渲染时间轴 ${label}（${formatDuration((renderRange.endSec - renderRange.startSec) * 1000)}，任务 ${result.job.id.slice(-8)}）。本次已扣 1 次，生成失败会自动退回；${remain}。`)
+      } else if (isTrial) {
+        const where = trialWindow && trialWindow.startSec > 0 ? `从 ${trialWindow.startSec.toFixed(1)} 秒开始，包含 ${trialWindow.changeAtSec.toFixed(1)} 秒处的歌词换句` : `前 ${trialClip} 秒`
+        await session.send(`已开始试渲染 ${where} 的真实 Folia 视频（任务 ${result.job.id.slice(-8)}）。试渲染不消耗次数，完成后直接发到本群；发送 /进度 查看进度。`)
       } else {
         await session.send(`已确认生成全曲 Folia 视频（任务 ${result.job.id.slice(-8)}）。本次已扣 1 次，生成失败会自动退回；${remain}。发送 /进度 查看百分比。`)
       }
@@ -728,6 +762,16 @@ export class ShareMusicBotService {
   /** Free five-second real render: real frames/audio, separate from the full-song cache and daily quota. */
   async trial(session: BotSessionLike, flowId: string, versionRaw: string | number): Promise<void> {
     await this.confirm(session, flowId, versionRaw, TRIAL_RENDER_SECONDS)
+  }
+
+  /** `/smrange`: editable timeline from the preview button. Normal paid render, exact chosen range. */
+  async range(session: BotSessionLike, flowId: string, versionRaw: string | number, rangeRaw: string): Promise<void> {
+    const parsed = parseTimelineRange(rangeRaw)
+    if (!parsed) {
+      await session.send('时间轴格式应为 00:00-00:30；本次未扣次，请重新点击时间轴按钮后替换区间。')
+      return
+    }
+    await this.confirm(session, flowId, versionRaw, undefined, parsed)
   }
 
   /** User-triggered /进度 command only. Never pushes progress periodically. */
