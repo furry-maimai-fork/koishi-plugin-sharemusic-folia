@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.14 — 2026-12-25
+
+- Fixed word timing layout again: removed the forgotten `ms` suffix entirely. The lyric itself is rendered as centered word columns, each with only its raw millisecond number directly underneath that word; translation now comes after the complete timed word grid, not before the numbers. No duplicate word row and no bottom duration line remain.
+
 ## 0.4.13 — 2026-12-25
 
 - Fixed 5s trial/custom clip A/V sync: renderer-local frame time starts at0, while FFmpeg audio input now uses a separate `audioStartSec=original song offset` with trimming. Previously video moved to0 while audio was incorrectly taken from song start after the timeline shift.

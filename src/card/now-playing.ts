@@ -390,23 +390,34 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
     const translation = timed?.translation
     const rawSegments = input.wordByWord && timed?.words?.length
       ? segmentLyricWords({ fullText: line, wordSegments: timed.wordSegments, autoWordSegments: timed.autoWordSegments }) : []
-    // Render the original lyric line itself with segmentation spaces inserted. Do not create a
-    // second row repeating the words; durations alone go into one tiny line underneath.
-    let spaced = ''
-    for (const segment of rawSegments) {
-      if (/^\s+$/u.test(segment.segment)) { if (spaced && !/\s$/u.test(spaced)) spaced += ' '; continue }
-      if (segment.isWordLike && spaced && !/\s$/u.test(spaced) && !/^[’'.,!?;:，。！？、；：]/u.test(segment.segment)) spaced += ' '
-      spaced += segment.segment
+    const wordTimings = input.wordByWord && timed?.words?.length
+      ? buildCardWordTimings(line, timed.words, timed.wordSegments, timed.autoWordSegments) : []
+    // Each word is a centered column: the word itself above and its raw millisecond duration
+    // directly underneath. There is no separate duplicate word row and no "ms" suffix.
+    let mainHtml = lyricLineHtml[line] ?? escapeLyricHtml(line)
+    if (rawSegments.length && wordTimings.length) {
+      const tokens: Array<{ text: string; durationMs: number }> = []
+      let pendingPrefix = '', wordIndex = 0
+      for (const part of rawSegments) {
+        if (part.isWordLike) {
+          const timing = wordTimings[wordIndex++]
+          if (!timing) continue
+          tokens.push({ text: pendingPrefix + part.segment, durationMs: timing.durationMs })
+          pendingPrefix = ''
+        } else if (/^\s+$/u.test(part.segment)) {
+          pendingPrefix = ''
+        } else if (tokens.length) {
+          // Punctuation stays glued to the word before it instead of becoming its own column.
+          tokens[tokens.length - 1].text += part.segment
+        } else pendingPrefix += part.segment
+      }
+      const coloredTokens = renderColoredLyricLines(tokens.map(token => token.text), input.wordColors)
+      mainHtml = `<span class="lyric-word-grid">${tokens.map(token => `<span class="lyric-word-token"><span class="lyric-word-text">${coloredTokens[token.text] ?? escapeLyricHtml(token.text)}</span><span class="lyric-word-ms">${token.durationMs}</span></span>`).join('')}</span>`
     }
-    spaced = spaced.trim()
-    const mainHtml = spaced && spaced !== line
-      ? (renderColoredLyricLines([spaced], input.wordColors)[spaced] ?? escapeLyricHtml(spaced))
-      : (lyricLineHtml[line] ?? escapeLyricHtml(line))
     return [line, {
       startTime: timed ? formatCardTime(timed.startTime) : '', endTime: timed ? formatCardTime(timed.endTime) : '',
       mainHtml, translationHtml: translation ? (coloredTranslations[translation] ?? escapeLyricHtml(translation)) : null,
-      segments: input.wordByWord && timed?.words?.length
-        ? buildCardWordTimings(line, timed.words, timed.wordSegments, timed.autoWordSegments) : [],
+      segments: wordTimings,
     }]
   }))
   const hasLyrics = lyrics.length > 0 || isInstrumental
