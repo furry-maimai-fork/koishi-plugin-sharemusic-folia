@@ -34,6 +34,8 @@ export interface VideoEncodeOptions {
   trimToDuration?: boolean
   /** Song-time offset for frame 0 and the matching audio segment (used by lyric-change trials). */
   startSec?: number
+  /** Absolute song-time offset where the muxed audio input starts (independent of renderer-local startSec). */
+  audioStartSec?: number
   onProgress?: (info: { frame: number; totalFrames: number; percent: number; stage: 'rendering' | 'encoding' | 'muxing' }) => void
   signal?: AbortSignal
   now?: () => number
@@ -75,7 +77,7 @@ export function buildFfmpegArgs(options: Omit<VideoEncodeOptions, 'source' | 'on
     '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
     '-f', 'image2pipe', '-framerate', String(fps), '-vcodec', 'png', '-i', 'pipe:0',
   ]
-  if (options.startSec && options.startSec > 0) args.push('-ss', String(options.startSec))
+  if (options.audioStartSec && options.audioStartSec > 0) args.push('-ss', String(options.audioStartSec))
   args.push('-i', options.audioPath,
     '-map', '0:v:0', '-map', '1:a:0',
     '-frames:v', String(totalFrames),

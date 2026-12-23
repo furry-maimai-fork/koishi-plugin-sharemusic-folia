@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.13 — 2026-12-25
+
+- Fixed 5s trial/custom clip A/V sync: renderer-local frame time starts at0, while FFmpeg audio input now uses a separate `audioStartSec=original song offset` with trimming. Previously video moved to0 while audio was incorrectly taken from song start after the timeline shift.
+- Replaced wild opening corridor arc with a pure sight-line dolly-in: camera starts 2.4 units behind the current lyric along the actual camera→text vector with tiny lateral offset, zero artificial perpendicular/bank. Mid-song real lyric frames stay visible and centered while progressively growing, instead of passing through empty corridor.
+- Word timing card now shows each word column with only its raw millisecond number centered underneath; removed repeated word row, bottom `ms` suffix line, and fixed wrapping/shrink so normal segmented lines stay on one line with visible spaces. Pipeline v8 invalidates previous outputs.
+
 ## 0.4.12 — 2026-12-25
 
 - Word-by-word card layout cleanup: the original lyric line itself now receives the upstream segmentation spaces; removed the duplicate word-column block that stacked words and milliseconds vertically. Only one very small single-line sequence of real `xx ms` durations appears beneath each segmented lyric row.

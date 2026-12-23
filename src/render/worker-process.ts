@@ -240,6 +240,7 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       audioFrame: frame => reactive.frame(frame),
       trimToDuration: isClip,
       startSec: 0,
+      audioStartSec: renderStartSec,
       signal: controller.signal,
       onProgress: (info) => {
         if (info.percent === lastReported && info.stage === 'rendering') return
