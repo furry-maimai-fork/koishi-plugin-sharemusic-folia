@@ -16,6 +16,7 @@ import { encodeRenderedVideo } from './video'
 import { analyzeAudioReactive } from './audio-reactive'
 import { effectiveBackgroundMode, isNebbiaStyle, NEBBIA_BACKDROP_CSS } from './style-background'
 import { chooseTrialWindow, hasRenderableLyricText } from '../core/selection'
+import { songSeed } from './song-seed'
 
 interface WorkerJob {
   id: string
@@ -197,6 +198,7 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       visualizerMode: payload.styleMode,
       theme,
       songMeta: { title: song.title, artist: Array.isArray(song.artists) ? song.artists.map((a: any) => a.name ?? a).join(' / ') : String(song.artist ?? ''), duration: durationSec },
+      seed: songSeed(song, payload),
       coverUrl,
       startSec: 0,
       backgroundMode: renderBackground,

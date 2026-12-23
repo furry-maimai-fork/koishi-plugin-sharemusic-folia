@@ -97,6 +97,8 @@ export interface FoliaExportConfig {
   visualizerTunings?: Record<string, unknown> | null
   theme: FoliaTheme | null
   songMeta: FoliaSongMeta | null
+  /** Stable song identity for styles whose timeline is keyed on a song change (Diorama). */
+  seed: string | number | null
   coverUrl?: string | null
   startSec: number
   backgroundMode: FoliaBackgroundMode
@@ -113,6 +115,8 @@ export interface FoliaRenderRequest {
   visualizerMode?: string
   theme?: Partial<FoliaTheme> | { light?: Partial<FoliaTheme> | null; dark?: Partial<FoliaTheme> | null } | null
   songMeta?: FoliaSongMeta | null
+  /** Stable song identity; changing it starts the style's song-change transition. */
+  seed?: string | number | null
   /** Downloaded song artwork as a data URL; some visualizers draw it as their background/avatar. */
   coverUrl?: string | null
   startSec?: number
@@ -680,6 +684,11 @@ export function normalizeExportConfig(
     }
   }
 
+  const seedText = typeof req.seed === 'string' ? req.seed.trim() : ''
+  const seed = seedText
+    ? seedText.slice(0, 200)
+    : typeof req.seed === 'number' && Number.isFinite(req.seed) ? req.seed : null
+
   const foliumParams: Record<string, Record<string, unknown>> = {}
   if (isRecord(req.foliumParams)) {
     for (const [scope, value] of Object.entries(req.foliumParams)) {
@@ -693,6 +702,7 @@ export function normalizeExportConfig(
     visualizerTunings: isRecord(req.visualizerTunings) ? req.visualizerTunings : null,
     theme: normalizeTheme(req.theme),
     songMeta,
+    seed,
     coverUrl: typeof req.coverUrl === 'string' && /^data:image\/(?:png|jpe?g|webp);base64,/i.test(req.coverUrl) && req.coverUrl.length <= 16 * 1024 * 1024
       ? req.coverUrl : null,
     startSec,
@@ -1542,8 +1552,10 @@ export class FoliaBrowserRenderer {
   /**
    * Render a frame for capture. Word-level visualizers (classic/partita) only
    * update a word's status when the time MotionValue changes after the word
-   * mounted, so a newly-entered line gets a forward-only +0.5ms nudge. Never
-   * seek backward here: on the virtual clock that would rewind spring/camera state.
+   * mounted, so a newly-entered line gets a forward-only +0.5ms nudge and a
+   * React commit beat. Never advance the virtual animation clock here: doing so
+   * skips the first part of Diorama's camera move and shows a jump on the first
+   * frame of the new line.
    */
   private async renderForCapture(tSec: number, audio?: FoliaAudioFrame | null): Promise<void> {
     if (this.state !== 'started' || !this.lastConfig) throw new FoliaRenderError('not-configured', 'configure() must be called before capturing')
@@ -1557,17 +1569,6 @@ export class FoliaBrowserRenderer {
       if (!api) return
       await new Promise((resolve) => setTimeout(resolve, 30))
       await api.renderFrame(timeSec + 0.0005, audio)
-      // Fly-through pre-roll: let the camera follow its new line target for the first pose window
-      // before the boundary frame is visible. Without this the exported still shows the new line
-      // already placed at the old camera position (a hard reframe), while the live player lets
-      // SmoothDamp carry the camera into the next shot.
-      const clock = window.__foliaExportClock
-      if (clock) {
-        for (let i = 0; i < 8; i += 1) {
-          clock.advance(20)
-          await api.renderFrame(timeSec + 0.0005, audio)
-        }
-      }
       await new Promise((resolve) => setTimeout(resolve, 40))
     }, { timeSec: tSec, audio: audio ?? null })
   }

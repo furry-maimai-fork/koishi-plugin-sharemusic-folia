@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.17 — 2026-12-25
+
+- Fixed Diorama (镜台) line-change camera cuts in offline renders. The export page now receives a stable per-song `seed`, so its 3D sequencer keeps one corridor instead of allocating a new far-away corridor on every lyric-state render. Consecutive lines now follow the same continuous SmoothDamp push-in/pan as the desktop player.
+- Removed the 160ms boundary clock skip that showed the first frame of the next line already mid-move; each exported frame advances the virtual clock only by its normal 1/fps step. Pipeline cache version bumped to v10 so earlier stiff renders are not reused.
+
 ## 0.4.16 — 2026-12-25
 
 - Card rendering speed: selected-song lyric cards and candidate-list cards now share one warm Chromium process instead of cold-launching a browser per card. Each render still uses its own isolated context and local-only router. Static card assets are read/MIME-sniffed once into a bounded in-memory cache. Warm browser closes automatically after 180s idle or on plugin dispose. Measured serial renders on this machine: first cold render ~5.5s, following warm renders ~3.6–4.0s (about 27–35% faster); existing on-disk cards still return instantly.

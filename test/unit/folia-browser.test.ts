@@ -26,6 +26,7 @@ import {
   type FoliaLine,
   type LyricLineInput,
 } from '../../src/render/folia-browser'
+import { songSeed } from '../../src/render/song-seed'
 
 const FIXTURES = path.resolve(__dirname, '../fixtures/render')
 const tmpDir = (prefix: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `folia-${prefix}-`))
@@ -186,6 +187,19 @@ test('normalizeExportConfig produces the vendored export page config shape', () 
   const viaLyricData = normalizeExportConfig({ lyricData: { lines: [{ startTime: 0, endTime: 1, fullText: 'y' }] } }, { origin: 'http://o' })
   assert.equal(viaLyricData.lyricData?.lines[0].fullText, 'y')
   assert.equal(normalizeExportConfig({ lines: [], backgroundMode: 'theme', transparent: true }, { origin: 'http://o' }).backgroundMode, 'theme')
+})
+
+test('normalizeExportConfig forwards a stable optional song seed without letting blank or invalid values through', () => {
+  const base = { lines: [{ startTime: 0, endTime: 1, fullText: 'x' }] }
+  assert.equal(normalizeExportConfig({ ...base }, { origin: 'http://o' }).seed, null)
+  assert.equal(normalizeExportConfig({ ...base, seed: '  netease:3462482013  ' }, { origin: 'http://o' }).seed, 'netease:3462482013')
+  assert.equal(normalizeExportConfig({ ...base, seed: 42 }, { origin: 'http://o' }).seed, 42)
+  assert.equal(normalizeExportConfig({ ...base, seed: '   ' }, { origin: 'http://o' }).seed, null)
+  assert.equal(normalizeExportConfig({ ...base, seed: Number.NaN }, { origin: 'http://o' }).seed, null)
+  assert.equal(songSeed({ source: 'netease', id: 3462482013, title: 'x' }, {}), 'netease:3462482013')
+  assert.equal(songSeed({ source: 'local', id: 0 }, {}), 'local:0')
+  assert.equal(songSeed({ title: 'Title', artists: [{ name: 'A' }, { name: 'B' }], durationMs: 123 }, {}), 'Title|A / B|123')
+  assert.equal(songSeed({}, {}), 'folia-song')
 })
 
 test('normalizeExportConfig resolves mod client descriptors to localhost URLs', () => {
