@@ -42,6 +42,10 @@ QQ／酷狗 Meting、公共匿名音源兜底和内置网易云图标/品牌露�
 
 如果你依据本仓库再分发或修改 UI，请同时核对 Folia、ShareMusic 原模板及其素材各自的授权与署名要求。
 
+## 开源协议
+
+本项目与上游 Folia 使用相同的 **GNU Affero General Public License v3.0 only（AGPL-3.0-only）**。根目录 [LICENSE](LICENSE) 为上游许可证全文；`package.json` 的 SPDX 标识为 `AGPL-3.0-only`。分发修改版或通过网络向用户提供修改版时，请遵守 AGPL 对对应源码、许可证保留与版权声明的义务。第三方依赖、字体、图标和模组仍分别遵循其自身授权。
+
 ## 环境要求
 
 - Node.js **≥ 22.13**。
