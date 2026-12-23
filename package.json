@@ -2,7 +2,7 @@
   "name": "koishi-plugin-sharemusic-folia",
   "version": "0.4.1",
   "private": true,
-  "description": "ShareMusic x Folia for Koishi: anonymous music, real CPU lyric video rendering, QQ Markdown UI",
+  "description": "基于 Folia 的 Koishi 歌词视频生成插件。",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
   "files": [

@@ -1,8 +1,6 @@
 # koishi-plugin-sharemusic-folia
 
-ShareMusic × Folia：把点歌、真实 Folia 歌词视频渲染、QQ Markdown 表格交互、云主题关键词高亮、本地模组和每日配额放进一个 **Koishi 插件**。仓库为私有、`private: true`，不发布到 npm。
-
-> 当前版本：**0.3.18**（发布清理进行中：已移除 QQ/酷狗 Meting 与外部匿名音源兜底，仅保留自建本机 `music.ncmBaseUrl` 输入和 Folia 云主题；卡片不再使用网易云图标/名称。仍待 Koishi 数据库迁移与最终发布审查，仓库保持私有）。离线动画使用歌曲时间驱动的虚拟时钟和逐帧真实音频频谱，预览提供免费「试渲染5秒」。
+基于 Folia 的 Koishi 歌词视频生成插件。
 
 ## 它长什么样
 
