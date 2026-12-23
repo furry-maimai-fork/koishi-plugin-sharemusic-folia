@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.10 — 2026-12-25
+
+- Diorama offline opening flight: the desktop gets its cinematic push-in from an outgoing corridor on song switch, while every offline render starts with no previous corridor and skipped that flight. After warm-up the worker now arms an export-only opening flight; CameraRig starts farther back on the incoming corridor and runs the upstream 3.2s eased arc/bank/look sweep into the live first-line pose. Real frame samples at 0.02s, 0.5s, 1.2s, 2s and 3s confirm progressive zoom/reframing before settling.
+- Cappella emoji wiggle was a CSS keyframe animation on wall-clock time, independent of the patched virtual performance/rAF clock. Export renderFrame now pauses CSSAnimation instances and sets their currentTime from the virtual song clock, so the emoji wiggle/glow-pan plays at desktop speed rather than screenshot latency.
+
 ## 0.4.9 — 2026-12-24
 
 - Word-by-word lyric cards now show the upstream Folia word segmentation on each timed line: saved `wordSegments` / baked `autoWordSegments` are honored, otherwise `Intl.Segmenter` word granularity splits Chinese into words and English into words (tokens displayed with spacing). Each word-like token is mapped to its real timed `line.words` overlap and shows its duration in milliseconds underneath. Line-timed lyrics (`isWordByWord=false`) never show this section.

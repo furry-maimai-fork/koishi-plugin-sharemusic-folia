@@ -22,7 +22,8 @@ declare global {
     __foliaExportClock?: { realNow(): number; now(): number; advance(ms: number): void; setTime(seconds: number): void }
     __foliaModExport?: {
       configure(config: unknown): Promise<{ ok: boolean; error?: string }>
-      renderFrame(tSec: number, audio?: FoliaAudioFrame | null): Promise<void>
+    renderFrame(tSec: number, audio?: FoliaAudioFrame | null): Promise<void>
+    armOpeningFlight?: () => void
       dispose?: () => void
     }
   }
@@ -1613,6 +1614,12 @@ export class FoliaBrowserRenderer {
   async captureFramePng(tSec: number, audio?: FoliaAudioFrame | null): Promise<Buffer> {
     await this.renderForCapture(tSec, audio)
     return this.rawPngCapture()
+  }
+
+  /** Arm Diorama's export-only opening push-in after warm-up, right before recording starts. */
+  async armOpeningFlight(): Promise<void> {
+    if (this.state !== 'started') return
+    await this.requirePage().evaluate(() => window.__foliaModExport?.armOpeningFlight?.())
   }
 
   private async rawPngCapture(): Promise<Buffer> {

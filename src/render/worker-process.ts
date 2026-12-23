@@ -182,6 +182,9 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
     if (isNebbiaStyle(payload.styleMode)) await renderer.setBackdropCss(NEBBIA_BACKDROP_CSS)
     // Give async Pixi text/scene compilation a real-time warm-up before frame 0.
     await renderer.settleAt(renderStartSec, 4500)
+    // The desktop player gets Diorama's cinematic push-in from a previous corridor. An offline
+    // render begins fresh, so arm the equivalent opening flight only after warm-up and before frame 0.
+    if (payload.styleMode === 'diorama') await renderer.armOpeningFlight()
 
     const audioBitrateBps = config.render.audioBitrateKbps * 1000
     const totalVideoFrames = Math.max(1, Math.ceil(renderDurationSec * config.render.fps))
