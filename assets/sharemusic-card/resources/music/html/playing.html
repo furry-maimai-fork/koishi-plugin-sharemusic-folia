@@ -87,7 +87,7 @@
           {{each col stanza}}
           <div class="lyric-stanza">
             {{each stanza line idx}}
-            <p class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}">{{@ lyricLineHtml[line]}}</p>
+            <div class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}"><span class="lyric-time lyric-time-start">{{lyricRows[line].startTime}}</span><span class="lyric-text"><span class="lyric-main">{{@ lyricRows[line].mainHtml}}</span>{{if lyricRows[line].translationHtml}}<span class="lyric-translation">{{@ lyricRows[line].translationHtml}}</span>{{/if}}</span><span class="lyric-time lyric-time-end">{{lyricRows[line].endTime}}</span></div>
             {{/each}}
           </div>
           {{/each}}
@@ -99,7 +99,7 @@
         {{each lyricStanzas stanza}}
         <div class="lyric-stanza">
           {{each stanza line idx}}
-          <p class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}">{{@ lyricLineHtml[line]}}</p>
+          <div class="lyric-line{{idx % 2 === 1 ? ' lyric-line-alt' : ''}}"><span class="lyric-time lyric-time-start">{{lyricRows[line].startTime}}</span><span class="lyric-text"><span class="lyric-main">{{@ lyricRows[line].mainHtml}}</span>{{if lyricRows[line].translationHtml}}<span class="lyric-translation">{{@ lyricRows[line].translationHtml}}</span>{{/if}}</span><span class="lyric-time lyric-time-end">{{lyricRows[line].endTime}}</span></div>
           {{/each}}
         </div>
         {{/each}}

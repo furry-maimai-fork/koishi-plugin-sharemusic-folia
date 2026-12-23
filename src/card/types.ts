@@ -29,6 +29,8 @@ export interface SongCardInput {
   lyrics?: LyricsInput
   /** Folia cloud theme wordColors for the active light/dark branch; only keyword hits are colored. */
   wordColors?: ReadonlyArray<{ word: string; color: string }>
+  /** Real timed lyric rows used for the card display (start/end timestamps and optional translation). */
+  timedLyrics?: ReadonlyArray<{ text: string; startTime: number; endTime: number; translation?: string }>
   /** Original song.meta.lyrics fallback. */
   meta?: { lyrics?: LyricsInput }
 }
@@ -86,6 +88,8 @@ export interface SongCardViewModel {
   lyrics: string[]
   /** Escaped lyric lines with safe cloud keyword `<span>` ranges (keys are plain lyric lines). */
   lyricLineHtml: Record<string, string>
+  /** Two-line lyric rows: colored main text, colored translation (if present) and both timestamps. */
+  lyricRows: Record<string, { startTime: string; endTime: string; mainHtml: string; translationHtml: string | null }>
   lyricStanzas: string[][]
   lyricColumns: Array<Array<string[]>>
   lyricMode: 'none' | 'short' | 'instrumental' | 'single' | 'full' | 'dense'

@@ -96,6 +96,7 @@ export interface FoliaExportConfig {
   visualizerTunings?: Record<string, unknown> | null
   theme: FoliaTheme | null
   songMeta: FoliaSongMeta | null
+  coverUrl?: string | null
   startSec: number
   backgroundMode: FoliaBackgroundMode
   transparent: boolean
@@ -111,6 +112,8 @@ export interface FoliaRenderRequest {
   visualizerMode?: string
   theme?: Partial<FoliaTheme> | { light?: Partial<FoliaTheme> | null; dark?: Partial<FoliaTheme> | null } | null
   songMeta?: FoliaSongMeta | null
+  /** Downloaded song artwork as a data URL; some visualizers draw it as their background/avatar. */
+  coverUrl?: string | null
   startSec?: number
   /** 'theme' paints the theme's opaque background; 'none' keeps alpha transparent. Defaults to 'theme'. */
   backgroundMode?: FoliaBackgroundMode
@@ -689,6 +692,8 @@ export function normalizeExportConfig(
     visualizerTunings: isRecord(req.visualizerTunings) ? req.visualizerTunings : null,
     theme: normalizeTheme(req.theme),
     songMeta,
+    coverUrl: typeof req.coverUrl === 'string' && /^data:image\/(?:png|jpe?g|webp);base64,/i.test(req.coverUrl) && req.coverUrl.length <= 16 * 1024 * 1024
+      ? req.coverUrl : null,
     startSec,
     backgroundMode,
     transparent: backgroundMode === 'none',

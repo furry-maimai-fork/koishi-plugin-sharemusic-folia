@@ -44,6 +44,14 @@ export function renderColoredLyricLines(lyrics: readonly string[], wordColors: S
   }))
 }
 
+function formatCardTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return ''
+  const total = Math.round(seconds * 100)
+  const minutes = Math.floor(total / 6000)
+  const secs = Math.floor(total / 100) % 60
+  return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(total % 100).padStart(2, '0')}`
+}
+
 const PLATFORM_ICONS = new Map<string, string>([
   ['qq', 'image/platform/qq.svg'],
   ['netease', 'image/common/folia.svg'],
@@ -365,6 +373,25 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
   const isInstrumental = rawBody.length > 0 && rawBody.length <= 2 && rawBody.every(line => INSTRUMENTAL_RE.test(line))
   const isNoLyrics = !isInstrumental && rawBody.length > 0 && rawBody.length <= 2 && rawBody.every(line => NO_LYRICS_RE.test(line))
   const lyrics = (isInstrumental || isNoLyrics) ? [] : rawBody
+  const timedQueues = new Map<string, Array<{ startTime: number; endTime: number; translation?: string }>>()
+  for (const timed of input.timedLyrics ?? []) {
+    if (!timed || typeof timed.text !== 'string') continue
+    const queue = timedQueues.get(timed.text) ?? []
+    queue.push({ startTime: timed.startTime, endTime: timed.endTime, translation: typeof timed.translation === 'string' && timed.translation.trim() ? timed.translation.trim() : undefined })
+    timedQueues.set(timed.text, queue)
+  }
+  const lyricLineHtml = renderColoredLyricLines(lyrics, input.wordColors)
+  const translationColorMap = new Map<string, string>()
+  for (const timed of input.timedLyrics ?? []) if (timed?.translation) translationColorMap.set(timed.translation.trim(), timed.translation.trim())
+  const coloredTranslations = renderColoredLyricLines([...translationColorMap.values()], input.wordColors)
+  const lyricRows = Object.fromEntries(lyrics.map(line => {
+    const timed = timedQueues.get(line)?.shift()
+    const translation = timed?.translation
+    return [line, {
+      startTime: timed ? formatCardTime(timed.startTime) : '', endTime: timed ? formatCardTime(timed.endTime) : '',
+      mainHtml: lyricLineHtml[line] ?? escapeLyricHtml(line), translationHtml: translation ? (coloredTranslations[translation] ?? escapeLyricHtml(translation)) : null,
+    }]
+  }))
   const hasLyrics = lyrics.length > 0 || isInstrumental
   const lyricStanzas = isInstrumental ? [] : groupLyricStanzas(lyrics)
   const singleColRows = lyrics.reduce((rows, line) => rows + Math.max(1, Math.ceil(visualUnits(line) / 28)), 0)
@@ -447,7 +474,8 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
       hubRing: 'image/player/img_end.png',
     },
     lyrics,
-    lyricLineHtml: renderColoredLyricLines(lyrics, input.wordColors),
+    lyricLineHtml,
+    lyricRows,
     lyricStanzas,
     lyricColumns,
     lyricMode,

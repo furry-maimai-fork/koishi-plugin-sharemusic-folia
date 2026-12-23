@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.7 — 2026-12-24
+
+- Selected-song lyric card now shows per-line start/end timestamps around the lyric (`mm:ss.xx`), and a second translation line under the main lyric whenever the timed lyric has a translation. Cloud `wordColors` also color translation keywords.
+- Real cover artwork is now downloaded and passed to Folia export as a validated image data URL. Rebuilt vendor `modExportPage` forwards `coverUrl` into visualizer props; Monet/Pendolo/Cappella cover modes actually receive it. Test render with/without cover produced different PNG hashes. Every render path (full, free lyric-change trial and custom timeline) uses the same worker and cover payload.
+
 ## 0.4.6 — 2026-12-24
 
 - Lyric record card keyword coloring: cloud theme lookup now happens before the selected-song glass card is rendered. Only a real cloud hit with `theme.keywordColoring=true` applies that branch's `wordColors` to matching lyric ranges. Card cache key includes the color list; no-hit/disabled cards remain plain. Text and CSS colors are escaped/validated. Also changed the card cassette sourceTag from `netease` to neutral `本地音乐`.

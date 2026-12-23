@@ -58,6 +58,32 @@ async function downloadAudio(url: string, destination: string, signal: AbortSign
   await pipeline(Readable.fromWeb(response.body as any), fs.createWriteStream(destination), { signal })
 }
 
+function imageMime(bytes: Buffer, declared?: string | null): string | null {
+  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg'
+  if (bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp'
+  const mime = String(declared || '').split(';')[0].trim().toLowerCase()
+  return ['image/png', 'image/jpeg', 'image/webp'].includes(mime) ? mime : null
+}
+
+/** Real cover artwork for visualizers that draw it (Monet background, Pendolo watch face, Cappella avatar). */
+async function downloadCoverDataUrl(music: ReturnType<typeof createMusicClient>, song: any, signal: AbortSignal, timeoutMs: number): Promise<string | null> {
+  let url = typeof song.coverUrl === 'string' && /^https?:\/\//i.test(song.coverUrl) ? song.coverUrl : ''
+  if (!url) {
+    const resolved = await music.resolveCover(song, { signal, timeoutMs })
+    if (resolved?.url && /^https?:\/\//i.test(resolved.url)) url = resolved.url
+  }
+  if (!url) return null
+  const response = await fetch(url, { signal, redirect: 'follow', headers: { accept: 'image/png,image/jpeg,image/webp,*/*;q=0.5' } })
+  if (!response.ok) return null
+  const declared = Number(response.headers.get('content-length') || 0)
+  if (declared > 8 * 1024 * 1024) return null
+  const bytes = Buffer.from(await response.arrayBuffer())
+  if (!bytes.length || bytes.length > 8 * 1024 * 1024) return null
+  const mime = imageMime(bytes, response.headers.get('content-type'))
+  return mime ? `data:${mime};base64,${bytes.toString('base64')}` : null
+}
+
 function resolveChosenTheme(snapshot: ThemeSnapshot | undefined, prefer: Config['theme']['preferMode'], timezone: string) {
   if (!snapshot) throw new Error('JOB_MISSING_THEME_SNAPSHOT')
   if (prefer === 'light' || prefer === 'dark') return getThemeForMode(snapshot, prefer)
@@ -125,6 +151,9 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       : { startSec: 0 }
     const renderStartSec = isRange ? rangeStart : trialWindow.startSec
     const renderBackground = effectiveBackgroundMode(config.render.background, payload.styleMode)
+    let coverUrl: string | null = null
+    try { coverUrl = await downloadCoverDataUrl(music, song, controller.signal, config.music.timeoutMs) }
+    catch { coverUrl = null }
 
     const theme = resolveChosenTheme(payload.themeSnapshot, config.theme.preferMode, config.limits.timezone)
     const modSources = payload.modSources && typeof payload.modSources === 'object' ? payload.modSources as Record<string, string> : {}
@@ -145,6 +174,7 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       visualizerMode: payload.styleMode,
       theme,
       songMeta: { title: song.title, artist: Array.isArray(song.artists) ? song.artists.map((a: any) => a.name ?? a).join(' / ') : String(song.artist ?? ''), duration: durationSec },
+      coverUrl,
       startSec: renderStartSec,
       backgroundMode: renderBackground,
       transparent: renderBackground === 'none',
@@ -197,7 +227,7 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       result: {
         resultPath: encoded.resultPath,
         thumbnailPath: typeof payload.previewPath === 'string' ? payload.previewPath : null,
-        payloadPatch: { durationSec: renderDurationSec, renderStartSec, sizeBytes: encoded.sizeBytes, frameCount: encoded.frameCount, totalFrames: encoded.frameCount, renderedFrames: encoded.frameCount, encodeElapsedMs: encoded.encodeElapsedMs, audioSource: audio.source },
+        payloadPatch: { durationSec: renderDurationSec, renderStartSec, coverPassed: Boolean(coverUrl), sizeBytes: encoded.sizeBytes, frameCount: encoded.frameCount, totalFrames: encoded.frameCount, renderedFrames: encoded.frameCount, encodeElapsedMs: encoded.encodeElapsedMs, audioSource: audio.source },
       },
     })
   } catch (error) {

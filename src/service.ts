@@ -865,6 +865,9 @@ export class ShareMusicBotService {
       duration: Math.round(song.durationMs / 1000),
       source: song.source,
       lyrics: lyrics.lines.map(line => line.fullText).filter(text => text && !/^[.…\s]+$/u.test(text)),
+      timedLyrics: lyrics.lines
+        .filter(line => line.fullText && !/^[.…\s]+$/u.test(line.fullText))
+        .map(line => ({ text: line.fullText, startTime: line.startTime, endTime: line.endTime, translation: line.translation })),
       wordColors,
       cover,
     }
