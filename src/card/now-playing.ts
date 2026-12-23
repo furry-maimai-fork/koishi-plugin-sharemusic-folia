@@ -9,7 +9,7 @@ import {
 import { prepareCover, type PreparedCover } from './cover'
 import { hue, themeFromPalette } from './theme'
 import { buildWordColorRangesFromMatchers, prepareWordColorMatchers } from '../theme/wordColoring'
-import { buildCardWordTimings } from './word-segmentation'
+import { buildCardWordTimings, segmentLyricWords } from './word-segmentation'
 import type { LyricsInput, SongCardInput, SongCardViewModel } from './types'
 
 const MAX_COVER_BYTES = 6 * 1024 * 1024
@@ -388,9 +388,23 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
   const lyricRows = Object.fromEntries(lyrics.map(line => {
     const timed = timedQueues.get(line)?.shift()
     const translation = timed?.translation
+    const rawSegments = input.wordByWord && timed?.words?.length
+      ? segmentLyricWords({ fullText: line, wordSegments: timed.wordSegments, autoWordSegments: timed.autoWordSegments }) : []
+    // Render the original lyric line itself with segmentation spaces inserted. Do not create a
+    // second row repeating the words; durations alone go into one tiny line underneath.
+    let spaced = ''
+    for (const segment of rawSegments) {
+      if (/^\s+$/u.test(segment.segment)) { if (spaced && !/\s$/u.test(spaced)) spaced += ' '; continue }
+      if (segment.isWordLike && spaced && !/\s$/u.test(spaced) && !/^[’'.,!?;:，。！？、；：]/u.test(segment.segment)) spaced += ' '
+      spaced += segment.segment
+    }
+    spaced = spaced.trim()
+    const mainHtml = spaced && spaced !== line
+      ? (renderColoredLyricLines([spaced], input.wordColors)[spaced] ?? escapeLyricHtml(spaced))
+      : (lyricLineHtml[line] ?? escapeLyricHtml(line))
     return [line, {
       startTime: timed ? formatCardTime(timed.startTime) : '', endTime: timed ? formatCardTime(timed.endTime) : '',
-      mainHtml: lyricLineHtml[line] ?? escapeLyricHtml(line), translationHtml: translation ? (coloredTranslations[translation] ?? escapeLyricHtml(translation)) : null,
+      mainHtml, translationHtml: translation ? (coloredTranslations[translation] ?? escapeLyricHtml(translation)) : null,
       segments: input.wordByWord && timed?.words?.length
         ? buildCardWordTimings(line, timed.words, timed.wordSegments, timed.autoWordSegments) : [],
     }]

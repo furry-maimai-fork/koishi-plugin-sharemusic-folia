@@ -739,10 +739,9 @@
 .lyric-text { display: block; min-width: 0; }
 .lyric-main, .lyric-translation { display: block; }
 .lyric-translation { margin-top: 3px; font-size: .82em; line-height: 1.5; opacity: .68; font-weight: 500; }
-.lyric-segments { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 7px 10px; margin-top: 7px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--lyric-ink, var(--ink-primary)) 16%, transparent); }
-.lyric-segment { display: inline-flex; flex-direction: column; align-items: center; white-space: nowrap; line-height: 1.25; }
-.lyric-segment-word { font-size: 13px; font-weight: 650; color: var(--lyric-ink, var(--ink-primary)); }
-.lyric-segment-ms { margin-top: 2px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 9.5px; letter-spacing: 0; opacity: .58; color: var(--lyric-ink-alt, var(--lyric-ink, var(--ink-primary))); }
+.lyric-main-spaced { font-size: .70em; letter-spacing: -.015em; }
+.lyric-word-durations { grid-column: 2 / -1; display: flex; flex-wrap: nowrap; align-items: center; gap: 3.5px; margin-top: -4px; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 6px; line-height: 1.2; letter-spacing: -.02em; opacity: .46; color: var(--lyric-ink-alt, var(--lyric-ink, var(--ink-primary))); }
+.lyric-word-durations > span { flex: 0 0 auto; }
 .lyrics-preview-status { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin: 6px 0 8px; }
 .lyrics-status-chip { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 11px; line-height: 1.45; font-weight: 600; letter-spacing: .02em; color: var(--ink-detail, var(--ink-primary)); background: color-mix(in srgb, var(--ink-primary) 7%, transparent); border: 1px solid color-mix(in srgb, var(--ink-primary) 12%, transparent); }
 .lyrics-status-chip.is-active { color: var(--lyric-ink, var(--ink-primary)); background: color-mix(in srgb, var(--accent, var(--ink-primary)) 16%, transparent); border-color: color-mix(in srgb, var(--accent, var(--ink-primary)) 38%, transparent); }

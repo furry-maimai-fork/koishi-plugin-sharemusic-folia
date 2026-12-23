@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.12 — 2026-12-25
+
+- Word-by-word card layout cleanup: the original lyric line itself now receives the upstream segmentation spaces; removed the duplicate word-column block that stacked words and milliseconds vertically. Only one very small single-line sequence of real `xx ms` durations appears beneath each segmented lyric row.
+- Cleared runtime reusable caches (old full-song RenderKey cache, cards, previews, covers, theme cache, temp) in the live data directory; delivered artifacts, task state and auth data were preserved.
+
 ## 0.4.11 — 2026-12-25
 
 - Card redesign: removed cover-pixel-derived `musicTheme` coloring and all optical-disc/sheen/frame assets. The lyric card now uses the fixed plugin/cloud palette only and draws one large full square cover image (object-fit cover).
