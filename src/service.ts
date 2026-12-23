@@ -611,16 +611,16 @@ export class ShareMusicBotService {
       const lyrics = flow.payload.lyrics as LyricDocument
       const animated = await this.deps.animatedPreviews?.previewFor(style)
       let previewTime: ReturnType<typeof choosePreviewTime> | null = null
-      let snapshot: ThemeSnapshot | null = null
-      let themeResult: Awaited<ReturnType<ThemeLookup['lookup']>> | null = null
+      // Even when the confirmation panel shows a bundled/cached animation, the eventual full/trial
+      // render still needs the real song theme snapshot (omitting it caused JOB_MISSING_THEME_SNAPSHOT).
+      const themeResult = await this.themeLookup.lookup({ title: song.title, artist: artistTextOf(song).replace(/ \/ /g, '、'), lyricText: lyrics.lines.map(line => line.fullText).join('\n') })
+      const snapshot: ThemeSnapshot = this.config.theme.keywordColoring ? themeResult.snapshot : stripKeywordColors(themeResult.snapshot)
       let previewPath: string
       let previewPng: Buffer | null = null
       if (animated) {
         previewPath = animated.path
       } else {
         previewTime = choosePreviewTime(lyrics.lines, this.random)
-        themeResult = await this.themeLookup.lookup({ title: song.title, artist: artistTextOf(song).replace(/ \/ /g, '、'), lyricText: lyrics.lines.map(line => line.fullText).join('\n') })
-        snapshot = this.config.theme.keywordColoring ? themeResult.snapshot : stripKeywordColors(themeResult.snapshot)
         const chosenTheme = getThemeForMode(snapshot, previewBranch(this.config.theme.preferMode, this.now(), this.config.limits.timezone))
         previewPng = await this.previewRenderer.renderPreviewPng({ song, lyrics, styleMode: style.mode, theme: chosenTheme, timeSec: previewTime.timeSec })
         previewPath = path.join(this.paths.artifactsDir, 'previews', `${flow.id}-${picked.version}.png`)
@@ -635,8 +635,8 @@ export class ShareMusicBotService {
         nextStage: 'preview',
         payloadPatch: {
           themeSnapshot: snapshot,
-          themeStatus: themeResult?.status ?? 'preview',
-          themeReason: themeResult?.reason ?? null,
+          themeStatus: themeResult.status,
+          themeReason: themeResult.reason,
           previewPath,
           previewAnimated: Boolean(animated),
           previewGifPath: animated?.path ?? null,
@@ -656,7 +656,7 @@ export class ShareMusicBotService {
       const content = [
         `### Folia 全曲预览 · ${escapeMarkdownCell(song.title)}`,
         `> ${escapeMarkdownCell(artistTextOf(song))} · ${hh} · ${escapeMarkdownCell(style.label)}`,
-        `| 请选择操作 | 试渲染 | 全曲 | 自定义 | 返回上一步 |\n| --- | --- | --- | --- | --- |\n|  | ${trialBtn} | ${confirmBtn} | ${rangeBtn} | ${backBtn} |`,
+        `请选择操作 ${trialBtn} ${confirmBtn} ${rangeBtn} ${backBtn}`,
       ].join('\n\n')
       const sent = await this.sendMarkdown(session, content, animated
         ? [{ gif: animated.gif, alt: `${style.label} Folia 动态预览` }]

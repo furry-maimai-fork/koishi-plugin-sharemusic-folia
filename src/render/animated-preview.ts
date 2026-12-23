@@ -7,11 +7,16 @@ import path from 'node:path'
 import type { Config, RuntimePaths } from '../config'
 import { DEFAULT_THEME } from '../theme/defaults'
 import { FoliaBrowserRenderer, type FoliaAudioFrame } from './folia-browser'
+import { isNebbiaStyle, NEBBIA_BACKDROP_CSS } from './style-background'
 import type { ModRegistry } from '../mods/registry'
 
-export const ANIMATED_PREVIEW_VERSION = 'gif-v1'
-export const ANIMATED_PREVIEW_FPS = 6
-export const ANIMATED_PREVIEW_FRAMES = 18
+export const ANIMATED_PREVIEW_VERSION = 'gif-v4-full4s-50fps-200f'
+/** 20ms between frames; QQ renders the animation smoothly without the old sparse-GIF tearing. */
+export const ANIMATED_PREVIEW_FRAME_MS = 20
+export const ANIMATED_PREVIEW_FPS = 1000 / ANIMATED_PREVIEW_FRAME_MS
+/** Entire demo timeline 0..4s, not a three-second excerpt. */
+export const ANIMATED_PREVIEW_DURATION_SEC = 4
+export const ANIMATED_PREVIEW_FRAMES = ANIMATED_PREVIEW_DURATION_SEC * ANIMATED_PREVIEW_FPS
 export const DEMO_LYRICS = Object.freeze([
   { fullText: '夜色落在窗台', startTime: 0, endTime: 1.0 },
   { fullText: '风吹过旧时的歌', startTime: 1.0, endTime: 2.1 },
@@ -38,7 +43,7 @@ async function encodeGif(frames: Buffer[], outputPath: string, ffmpegPath: strin
     frames.forEach((frame, index) => fs.writeFileSync(path.join(work, `frame-${String(index).padStart(3, '0')}.png`), frame))
     const tmp = `${outputPath}.${process.pid}.tmp.gif`
     const args = ['-v', 'error', '-nostdin', '-y', '-framerate', String(ANIMATED_PREVIEW_FPS), '-i', path.join(work, 'frame-%03d.png'),
-      '-vf', 'scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=160:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle',
+      '-vf', 'scale=384:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle',
       '-loop', '0', tmp]
     await new Promise<void>((resolve, reject) => {
       const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
@@ -67,23 +72,25 @@ export async function renderAnimatedPreviewGif(options: {
 }): Promise<Buffer> {
   const fps = options.fps ?? ANIMATED_PREVIEW_FPS
   const frameCount = options.frames ?? ANIMATED_PREVIEW_FRAMES
-  const background = options.backgroundMode ?? 'theme'
+  const dedicatedBackdrop = isNebbiaStyle(options.styleMode)
+  const background = dedicatedBackdrop ? 'none' : (options.backgroundMode ?? 'theme')
   const renderer = new FoliaBrowserRenderer({
     runtimeDir: options.runtimeDir, browserPath: options.browserPath || undefined, width: options.width, height: options.height,
-    backend: options.backend, mods: options.mods, defaultBackgroundMode: background, opaqueBackdrop: background === 'none',
+    backend: options.backend, mods: options.mods, defaultBackgroundMode: background, opaqueBackdrop: background === 'none' && !dedicatedBackdrop,
     defaultPreviewWarmupMs: 250,
   })
   try {
     await renderer.configure({
       lines: DEMO_LYRICS as any, visualizerMode: options.styleMode, theme: DEFAULT_THEME,
-      songMeta: { title: 'Folia 动态预览', artist: 'ShareMusic × Folia', duration: 4 }, startSec: 0.3,
+      songMeta: { title: 'Folia 动态预览', artist: 'ShareMusic × Folia', duration: ANIMATED_PREVIEW_DURATION_SEC }, startSec: 0,
       backgroundMode: background, transparent: background === 'none',
     })
-    await renderer.settleAt(0.3, 3000)
+    if (dedicatedBackdrop) await renderer.setBackdropCss(NEBBIA_BACKDROP_CSS)
+    await renderer.settleAt(0, 3000)
     const frames: Buffer[] = []
     for (let i = 0; i < frameCount; i += 1) {
       if (options.signal?.aborted) throw new Error('ANIMATED_PREVIEW_ABORTED')
-      frames.push(await renderer.captureFramePng(0.3 + i / fps))
+      frames.push(await renderer.captureFramePng(i / fps))
     }
     fs.mkdirSync(path.dirname(options.outputPath), { recursive: true })
     await encodeGif(frames, options.outputPath, options.ffmpegPath, options.signal)
@@ -115,7 +122,7 @@ export class ModAnimatedPreviewCache implements AnimatedPreviewProvider {
       this.onLog(`渲染模组动态预览：${record.name} / ${visualizerId}`)
       await renderAnimatedPreviewGif({
         runtimeDir: this.paths.runtimeDir, browserPath: this.config.render.browserPath || undefined,
-        ffmpegPath: this.config.render.ffmpegPath || 'ffmpeg', width: this.config.render.width, height: this.config.render.height,
+        ffmpegPath: this.config.render.ffmpegPath || 'ffmpeg', width: 480, height: Math.max(180, Math.round(480 * this.config.render.height / this.config.render.width)),
         backend: this.config.render.backend, styleMode: style.mode,
         mods: Object.fromEntries(this.registry.getSnapshot().records.filter(r => r.status === 'loaded' && r.dirPath && r.clientRelative).map(r => [r.id, r.dirPath!])),
         outputPath: file, backgroundMode: 'theme',

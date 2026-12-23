@@ -14,7 +14,7 @@ import { FoliaBrowserRenderer, FoliaRenderError } from './folia-browser'
 import { probeDurationSeconds, probeBinaryPath } from './media'
 import { encodeRenderedVideo } from './video'
 import { analyzeAudioReactive } from './audio-reactive'
-import { effectiveBackgroundMode } from './style-background'
+import { effectiveBackgroundMode, isNebbiaStyle, NEBBIA_BACKDROP_CSS } from './style-background'
 import { chooseTrialWindow } from '../core/selection'
 
 interface WorkerJob {
@@ -136,7 +136,7 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       height: config.render.height,
       defaultBackgroundMode: renderBackground,
       backend: config.render.backend,
-      opaqueBackdrop: renderBackground === 'none',
+      opaqueBackdrop: renderBackground === 'none' && !isNebbiaStyle(payload.styleMode),
       defaultPreviewWarmupMs: 250,
     })
     progress(4, 'configuring_visualizer')
@@ -149,6 +149,7 @@ async function runJob(message: WorkerRunMessage): Promise<void> {
       backgroundMode: renderBackground,
       transparent: renderBackground === 'none',
     })
+    if (isNebbiaStyle(payload.styleMode)) await renderer.setBackdropCss(NEBBIA_BACKDROP_CSS)
     // Give async Pixi text/scene compilation a real-time warm-up before frame 0.
     await renderer.settleAt(renderStartSec, 4500)
 

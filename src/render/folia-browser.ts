@@ -1186,6 +1186,15 @@ export class FoliaBrowserRenderer {
   private readonly runtimeDir: string
   private readonly mods: Record<string, string>
   private state: 'new' | 'starting' | 'started' | 'closed' = 'new'
+  /** Page-level dedicated backdrop used by styles that require a host background (Nebbia). */
+  async setBackdropCss(background: string): Promise<void> {
+    if (this.state !== 'started') throw new FoliaRenderError('not-configured', 'configure() must be called before setting a backdrop')
+    await this.requirePage().evaluate((value: string) => {
+      let style = document.getElementById('sharemusic-dedicated-backdrop') as HTMLStyleElement | null
+      if (!style) { style = document.createElement('style'); style.id = 'sharemusic-dedicated-backdrop'; document.head.appendChild(style) }
+      style.textContent = `html,body,#root,#app{background:${value}!important;background-attachment:fixed!important}canvas{background:transparent!important}`
+    }, background)
+  }
   private startPromise: Promise<void> | null = null
   private server: FoliaStaticServer | null = null
   private browser: Browser | null = null

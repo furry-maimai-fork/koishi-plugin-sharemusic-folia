@@ -2,7 +2,7 @@
 
 import type { PreviewRenderer, PreviewRendererInput } from '../service'
 import { FoliaBrowserRenderer } from './folia-browser'
-import { effectiveBackgroundMode } from './style-background'
+import { effectiveBackgroundMode, isNebbiaStyle, NEBBIA_BACKDROP_CSS } from './style-background'
 
 export interface SingleFramePreviewOptions {
   runtimeDir: string
@@ -30,7 +30,7 @@ export class FoliaSingleFramePreviewRenderer implements PreviewRenderer {
       height: this.options.height,
       defaultBackgroundMode: backgroundMode,
       backend: this.options.backend,
-      opaqueBackdrop: backgroundMode === 'none',
+      opaqueBackdrop: backgroundMode === 'none' && !isNebbiaStyle(input.styleMode),
       mods: this.options.getMods(),
       onWarning: this.options.onWarning,
     })
@@ -48,6 +48,7 @@ export class FoliaSingleFramePreviewRenderer implements PreviewRenderer {
         backgroundMode,
         transparent: backgroundMode === 'none',
       })
+      if (isNebbiaStyle(input.styleMode)) await renderer.setBackdropCss(NEBBIA_BACKDROP_CSS)
       await renderer.settleAt(input.timeSec, this.options.settleMs ?? 4500)
       return await renderer.captureFramePng(input.timeSec)
     } finally {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.4 — 2026-12-24
+
+- Animated previews re-rendered in full from t=0 through4s (200 frames, 50fps, exact20ms frame spacing) for all19 builtin styles and all4 local mod styles. Mod cache names include a new versioned digest, old GIF caches were deleted and rebuilt.
+- Fixed `JOB_MISSING_THEME_SNAPSHOT` for full/free-trial renders started from animated mod preview cards: theme lookup now always runs even though the confirmation panel shows a cached GIF.
+- Nebbia uses its own readable pale fog-gradient backdrop (not the near-black theme fallback) in previews and actual renders; local mod styles continue to force the theme backdrop.
+- Preview panel has no table header: one `请选择操作` prompt followed directly by `试渲染`, `全曲`, `自定义`, `返回上一步` buttons.
+
 ## 0.4.2 — 2026-12-24
 
 - Real animated style previews: 19 bundled GIFs in `assets/previews/` are rendered from the actual Folia runtime with 18 frames per 3s loop across two lyric changes. Selecting a builtin now shows its bundled animation (no per-startup render). Local mod styles render once per client digest at startup and persist in `artifacts/previews/mods`; same digest is loaded from disk, changed digest renders again. Preview panel now carries the animated GIF.
