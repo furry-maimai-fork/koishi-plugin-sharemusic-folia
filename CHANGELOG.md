@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.8 — 2026-12-24
+
+- Removed the fake parenthesized harmony text from the sample subtitle. Rebuilt vendor export now mounts upstream `VisualizerHarmonyOverlay` beside the visualizer and feeds it structured `lines.backgroundVocals` with the same `currentTime` MotionValue; the real harmony lyric axis renders at the top with its own timing glow and harmony translation.
+- Re-rendered all19 builtin sample PNGs and all4 mod samples (old mod cache deleted, sample version bumped); tuned Machi settle to avoid its empty-main-text race. Main translation bottom now remains purely translation.
+
 ## 0.4.7 — 2026-12-24
 
 - Selected-song lyric card now shows per-line start/end timestamps around the lyric (`mm:ss.xx`), and a second translation line under the main lyric whenever the timed lyric has a translation. Cloud `wordColors` also color translation keywords.

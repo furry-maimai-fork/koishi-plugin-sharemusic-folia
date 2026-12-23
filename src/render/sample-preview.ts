@@ -9,15 +9,12 @@ import { FoliaBrowserRenderer } from './folia-browser'
 import type { ModRegistry } from '../mods/registry'
 import { isNebbiaStyle, NEBBIA_BACKDROP_CSS } from './style-background'
 
-export const SAMPLE_PREVIEW_VERSION = 'sample-rich-png-v1'
+export const SAMPLE_PREVIEW_VERSION = 'sample-rich-png-v2-harmony-axis'
 export const SAMPLE_PREVIEW_TIME_SEC = 2.2
 export const SAMPLE_MAIN_TEXT = '夜色落在窗台 晚风轻轻唱'
 export const SAMPLE_TRANSLATION = 'Night settles on the sill; the soft breeze sings'
-export const SAMPLE_HARMONY_TEXT = '（和声）让星光为我引路'
+export const SAMPLE_HARMONY_TEXT = '让星光为我引路'
 export const SAMPLE_HARMONY_TRANSLATION = 'Harmony: let the starlight guide me home'
-/** The export page has no standalone shared harmony overlay, so the example subtitle also prints
- * the active harmony line. Styles that render backgroundVocals natively still receive the structured field. */
-export const SAMPLE_VISIBLE_SUBTITLE = `${SAMPLE_TRANSLATION}  ♪ ${SAMPLE_HARMONY_TEXT}`
 
 function timedWords(text: string, startTime: number, endTime: number) {
   const units = Array.from(text)
@@ -28,7 +25,7 @@ function timedWords(text: string, startTime: number, endTime: number) {
 /** Raw Folia Line objects (including backgroundVocals) used verbatim by every style preview. */
 export const SAMPLE_LYRICS = Object.freeze([
   {
-    fullText: SAMPLE_MAIN_TEXT, translation: SAMPLE_VISIBLE_SUBTITLE,
+    fullText: SAMPLE_MAIN_TEXT, translation: SAMPLE_TRANSLATION,
     words: timedWords(SAMPLE_MAIN_TEXT, 0, 5.6), startTime: 0, endTime: 5.6,
     backgroundVocals: [{
       text: SAMPLE_HARMONY_TEXT, translation: SAMPLE_HARMONY_TRANSLATION,
@@ -55,7 +52,7 @@ export function samplePreviewKey(version: string | null, digest: string | null):
 /** Render exactly one real Folia frame with main text, translation and an active harmony line. */
 export async function renderSamplePreviewPng(options: {
   runtimeDir: string; browserPath?: string; width: number; height: number
-  backend?: 'software' | 'webgpu'; styleMode: string; mods: Record<string, string>; outputPath: string
+  backend?: 'software' | 'webgpu'; styleMode: string; mods: Record<string, string>; outputPath: string; settleMs?: number
 }): Promise<Buffer> {
   const neb = isNebbiaStyle(options.styleMode)
   const backgroundMode = neb ? 'none' : 'theme'
@@ -71,7 +68,7 @@ export async function renderSamplePreviewPng(options: {
       startSec: SAMPLE_PREVIEW_TIME_SEC, backgroundMode, transparent: backgroundMode === 'none',
     })
     if (neb) await renderer.setBackdropCss(NEBBIA_BACKDROP_CSS)
-    await renderer.settleAt(SAMPLE_PREVIEW_TIME_SEC, 3000)
+    await renderer.settleAt(SAMPLE_PREVIEW_TIME_SEC, options.settleMs ?? 3000)
     const png = await renderer.captureFramePng(SAMPLE_PREVIEW_TIME_SEC)
     fs.mkdirSync(path.dirname(options.outputPath), { recursive: true })
     fs.writeFileSync(options.outputPath, png)
