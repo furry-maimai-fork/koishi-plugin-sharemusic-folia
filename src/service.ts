@@ -490,7 +490,10 @@ export class ShareMusicBotService {
     })
     const browserLink = await this.selfRenderLinkFor(flow, song, styles, cover)
     const standaloneActions = [buildCommandInput(backCommand(flow.id, flow.version), '↩ 返回上一步')]
-    if (browserLink) standaloneActions.push(`[在自己的浏览器中渲染](${browserLink})`)
+    if (browserLink) {
+      standaloneActions.push(`[在自己的浏览器中渲染](${browserLink})`)
+      standaloneActions.push(`点击复制使用浏览器打开→\n\n\`\`\`\n${browserLink}\n\`\`\``)
+    }
     body += `\n\n${standaloneActions.join('\n\n')}`
     return sentMessageId(await session.send(h('markdown', body)))
   }

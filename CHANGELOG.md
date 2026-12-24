@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3 — 2026-12-24
+
+- Below the `在自己的浏览器中渲染` link in the style picker, added the copy helper `点击复制使用浏览器打开→` followed by a fenced Markdown code block containing the same browser-render URL (no table), so QQ users can copy the whole link with one tap.
+
 ## 0.6.2 — 2026-12-24
 
 - Fixed browser self-render having no sound and no advancing timeline on the HTTPS public site. NetEase returns HTTP audio CDN URLs (blocked as mixed content on HTTPS), and Chromium also aborted its cross-origin range response. `/api/self-render/:token/audio` now fetches the signed stream over HTTPS and proxies the bytes plus `Range`/`206` metadata through the same public origin. The browser receives normal same-origin MP3 data, restoring real sound, current time, progress bar and lyric progression.
