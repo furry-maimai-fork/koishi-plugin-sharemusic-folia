@@ -101,6 +101,11 @@ export function parseNeteaseSong(raw: unknown): Song | null {
   const song: Song = { source: 'netease', id, title, artists, durationMs }
   if (album) song.album = album
   if (coverUrl) song.coverUrl = coverUrl
+  const privilege = isRecord(raw.privilege) ? raw.privilege : null
+  const rawFee = raw.fee ?? privilege?.fee
+  const fee = typeof rawFee === 'number' ? rawFee : Number(rawFee)
+  // Netease fee 1 = VIP-only; 8 = free low quality but VIP for high quality/full playback.
+  if (fee === 1 || fee === 8) song.vip = true
   return song
 }
 
@@ -157,6 +162,7 @@ function mergeSongDetails(input: SongInput, mapped: Song): Song {
   if (album) song.album = album
   const coverUrl = mapped.coverUrl ?? input.coverUrl
   if (coverUrl) song.coverUrl = coverUrl
+  if (mapped.vip === true || input.vip === true) song.vip = true
   return song
 }
 

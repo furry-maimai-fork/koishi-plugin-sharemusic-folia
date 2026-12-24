@@ -10,7 +10,7 @@ import {
   SONG_CARD_WIDTH,
 } from './assets'
 import { prepareCover } from './cover'
-import { EMPTY_COVER_META, analyzeCandidateCoverBuffer, type CandidateCoverMeta } from './list-optical'
+import { EMPTY_COVER_META, type CandidateCoverMeta } from './list-optical'
 import {
   MAX_CANDIDATE_LIST_SONGS,
   type CandidateArtistInput,
@@ -89,7 +89,7 @@ function candidateDurationText(song: CandidateSongInput): string {
   return formatDuration(value)
 }
 
-async function prepareCandidateCover(song: CandidateSongInput, signal?: AbortSignal): Promise<CandidateCoverMeta> {
+async function prepareCandidateCover(song: CandidateSongInput, _signal?: AbortSignal): Promise<CandidateCoverMeta> {
   let cover = song.cover
   if (cover === undefined || cover === null || cover === '') {
     const alias = song.coverDataUrl || song.coverUrl
@@ -99,8 +99,8 @@ async function prepareCandidateCover(song: CandidateSongInput, signal?: AbortSig
   try {
     const prepared = prepareCover(cover)
     if (prepared.kind !== 'embedded' || !prepared.buffer) return EMPTY_COVER_META
-    const optical = await analyzeCandidateCoverBuffer(prepared.buffer, { signal })
-    return { src: prepared.dataUrl, ...optical }
+    // The flat card no longer draws a CD or glass sheen, so skip FFmpeg optical analysis here.
+    return { src: prepared.dataUrl, isTransparent: false, cdStyle: '' }
   } catch {
     // One bad/local cover must not break the whole candidate list; upstream prepareListCovers
     // likewise degrades individual covers to their no-cover metadata.
@@ -228,6 +228,7 @@ export async function buildCandidateListCardData(
   const song = selected.map(item => text(item.title) || text(item.name) || '未知歌曲')
   const zuozhe = selected.map(candidateArtistText)
   const pic = coverMeta.map(item => item.src)
+  const vip = selected.map(item => item.vip === true)
   const duration = selected.map(candidateDurationText)
   const hasCovers = coverMeta.some(item => Boolean(item.src))
   const platformLabel = musicPlatformName(platform)
@@ -248,6 +249,7 @@ export async function buildCandidateListCardData(
     zuozhe,
     pic,
     coverMeta,
+    vip,
     duration,
     showDuration: duration.some(Boolean),
     hasCovers,
@@ -313,6 +315,7 @@ export async function renderCandidateListCardWithInfo(
     omittedCount: data.omittedCount,
     truncated: data.truncated,
     coverCount,
+    vipCount: data.vip.filter(Boolean).length,
     hasCovers: data.hasCovers,
     platform: data.servicetype,
     keyword: data.searchTerm,

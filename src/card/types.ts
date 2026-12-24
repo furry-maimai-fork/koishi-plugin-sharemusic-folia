@@ -23,6 +23,8 @@ export interface SongCardInput {
   source?: string
   service?: string
   platform?: string
+  /** Show the gold VIP badge at the cover's upper-right corner. */
+  vip?: boolean
   /** Optional override for the small rotated source label on the record sleeve. */
   sourceTag?: string
   /** Plain lyric lines or a plain/LRC string. Timed LRC tags are stripped as in upstream ShareMusic. */
@@ -126,6 +128,7 @@ export interface SongCardViewModel {
   backgroundFile: string
   pageGotoParams: { waitUntil: 'load' }
   coverKind: 'embedded' | 'placeholder'
+  vip: boolean
 }
 
 export interface SongCardSize {
@@ -145,6 +148,7 @@ export interface SongCardInfo extends SongCardSize {
   themeTone: 'light' | 'dark'
   title: string
   artist: string
+  vip: boolean
 }
 
 export interface SongCardRenderResult {

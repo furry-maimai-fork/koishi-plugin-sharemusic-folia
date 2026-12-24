@@ -1714,3 +1714,44 @@ h1, h2, h3 { font-weight: 700; }
   background: var(--ft-sep);
   opacity: 1;
 }
+
+/* === VIP GOLD BADGE (cover upper-right) === */
+.vip-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid rgb(255 233 164 / 92%);
+  border-radius: 5px;
+  background: linear-gradient(160deg, rgb(43 27 5 / 96%) 0%, rgb(78 47 8 / 94%) 50%, rgb(37 23 4 / 96%) 100%);
+  box-shadow: 0 2px 6px rgb(17 12 4 / 44%), inset 0 1px 0 rgb(255 244 188 / 28%), inset 0 -1px 0 rgb(91 49 0 / 42%);
+  color: #ffd86a;
+  font-family: "Arial Black", "HarmonyOS Sans SC", "HarmonyOS Sans", sans-serif;
+  font-size: 10px;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.035em;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgb(65 34 0 / 92%), 0 0 5px rgb(255 205 84 / 24%);
+  pointer-events: none;
+}
+
+.track-cover .vip-badge {
+  top: 2px;
+  right: 2px;
+  min-width: 0;
+  height: 10px;
+  padding: 0 3px;
+  border-width: 0.75px;
+  border-radius: 3px;
+  font-size: 6px;
+  letter-spacing: 0.01em;
+  box-shadow: 0 1px 3px rgb(17 12 4 / 40%), inset 0 0.5px 0 rgb(255 244 188 / 25%);
+  text-shadow: 0 0.75px 0 rgb(65 34 0 / 92%);
+}

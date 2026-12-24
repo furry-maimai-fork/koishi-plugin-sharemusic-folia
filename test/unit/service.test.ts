@@ -45,11 +45,16 @@ class FakeSession implements BotSessionLike {
   lastText(): string { return JSON.stringify(this.sent.at(-1)) }
 }
 
+function loadingMessageIds(session: FakeSession): string[] {
+  return session.sent.flatMap((entry, index) => entry === '加载中…' ? [`msg-${index + 1}`] : [])
+}
+
 function svc(overrides: {
   instrumental?: boolean
   previewThrows?: boolean
   modStyles?: number
   songDurationMs?: number
+  vip?: boolean
   fetchImpl?: typeof fetch
   audioResult?: (song: Song, options: any) => any
   splitAudioForVoice?: (input: { input: Buffer; inputFormat?: string; ffmpegPath?: string; tempDir: string; segmentSeconds?: number }) => Promise<Buffer[]>
@@ -61,11 +66,16 @@ function svc(overrides: {
   let searchCalls = 0
   const previewCalls: any[] = []
   const candidateCalls: any[] = []
+  const cardCalls: any[] = []
   const audioCalls: Array<{ song: Song; options: any }> = []
   const music = {
     async search() {
       searchCalls += 1
-      return [overrides.songDurationMs === undefined ? songA : { ...songA, durationMs: overrides.songDurationMs }, songB]
+      return [{
+        ...songA,
+        ...(overrides.songDurationMs === undefined ? {} : { durationMs: overrides.songDurationMs }),
+        ...(overrides.vip === undefined ? {} : { vip: overrides.vip }),
+      }, songB]
     },
     async resolveMetadata(song: Song) { return song },
     async getLyrics(song: Song) {
@@ -87,7 +97,7 @@ function svc(overrides: {
   const service = new ShareMusicBotService({
     store, config: { ...config, limits: { ...config.limits } }, paths, music, themeLookup: themeLookup as any,
     previewRenderer: { async renderPreviewPng(input) { previewCalls.push(input); if (overrides.previewThrows) throw new Error('browser failed'); return PNG } },
-    cardRenderer: async () => PNG,
+    cardRenderer: async input => { cardCalls.push(input); return PNG },
     candidateCardRenderer: async entries => { candidateCalls.push(entries); return PNG },
     random: () => 0,
     now: () => NOW,
@@ -99,7 +109,7 @@ function svc(overrides: {
     fetch: overrides.fetchImpl,
     splitAudioForVoice: overrides.splitAudioForVoice,
   })
-  return { service, store, paths, fake: { get searchCalls() { return searchCalls }, previewCalls, candidateCalls, audioCalls, get wakeCount() { return wakeCount } } }
+  return { service, store, paths, fake: { get searchCalls() { return searchCalls }, previewCalls, candidateCalls, cardCalls, audioCalls, get wakeCount() { return wakeCount } } }
 }
 
 test('full A-scheme flow: table buttons fill commands, old cards recall, real single-frame preview then confirm charge', async () => {
@@ -127,16 +137,24 @@ test('full A-scheme flow: table buttons fill commands, old cards recall, real si
     session.lastText().indexOf(encodeURIComponent(`smplay ${flow.id} 1 1`)) < session.lastText().indexOf(encodeURIComponent(`smdownload ${flow.id} 1 1`)),
     'download button sits after direct play',
   )
-  assert.equal(session.recalled.length, 0)
+  assert.equal(session.sent[0], '加载中…', 'candidate-card render starts by sending a loading line')
+  assert.equal(session.recalled.length, 1)
+  assert.equal(session.recalled[0], 'msg-1', 'candidate loading line is recalled after rendering')
+  assert.equal(flow.cardMessageId, 'msg-2', 'final candidate card follows the recalled loading line')
 
   await service.pick(session, flow.id, flow.version, '1')
   flow = store.getFlow(flow.id)!
   assert.equal(flow.stage, 'style')
-  assert.equal(session.recalled[0], 'msg-1')
-  assert.ok(session.events.indexOf('recall:msg-1') < session.events.indexOf('send:msg-2'))
+  assert.ok(session.recalled.includes('msg-2'), 'selecting a song recalls the candidate card')
+  assert.equal(session.sent[2], '加载中…', 'lyric-card render starts by sending a loading line')
+  assert.ok(session.recalled.includes('msg-3'), 'lyric-card loading line is recalled after rendering')
+  assert.ok(session.events.indexOf('send:msg-3') < session.events.indexOf('recall:msg-3'))
+  assert.ok(session.events.indexOf('recall:msg-3') < session.events.indexOf('send:msg-4'))
   const lyricCardMessage = session.sent.at(-2) as h
+  const lyricCardId = `msg-${session.sent.length - 1}`
   assert.equal(lyricCardMessage.type, 'img', 'original ShareMusic lyric card is sent as its own plain-image message')
   assert.match(JSON.stringify(lyricCardMessage), /data:image\/png;base64/)
+  assert.ok(!session.recalled.includes(lyricCardId), 'original standalone lyric card stays after loading cleanup')
   assert.ok(!session.lastText().includes('data:image/png;base64'), 'style Markdown panel has no embedded lyric card, so it can be recalled independently')
   assert.equal(flow.cardMessageId, `msg-${session.sent.length}`, 'only the style Markdown panel is tracked')
   const stylePanelId = flow.cardMessageId!
@@ -173,8 +191,10 @@ test('full A-scheme flow: table buttons fill commands, old cards recall, real si
   await service.pick(session, flow.id, flow.version, String(modOption))
   flow = store.getFlow(flow.id)!
   assert.equal(flow.stage, 'preview')
-  assert.equal(session.recalled[1], stylePanelId, 'selecting a style recalls only the style Markdown panel')
-  assert.ok(!session.recalled.includes('msg-2'), 'original standalone lyric card is never recalled')
+  assert.ok(session.recalled.includes(stylePanelId), 'selecting a style recalls the style Markdown panel')
+  assert.ok(!session.recalled.includes(lyricCardId), 'original standalone lyric card is never recalled')
+  assert.equal(session.sent.at(-2), '加载中…', 'preview rendering starts with a loading line')
+  assert.ok(session.recalled.includes(loadingMessageIds(session).at(-1)!), 'preview loading line is recalled')
   assert.equal(fake.previewCalls.length, 1)
   assert.equal(fake.previewCalls[0].timeSec, 12, 'random()=0 picks first non-interlude lyric line at its midpoint')
   assert.equal(fake.previewCalls[0].lyrics.lines.length, 3)
@@ -249,8 +269,10 @@ test('preview render failure expires the flow without charging or creating a job
   await service.pick(session, flow.id, style, '1')
   flow = store.getFlow(flow.id)!
   assert.equal(flow.stage, 'expired')
-  assert.match(session.lastText(), /预览生成失败/)
-  assert.equal(fake.previewCalls.length, 1)
+    assert.match(session.lastText(), /预览生成失败/)
+    assert.equal(loadingMessageIds(session).length, 3)
+    assert.ok(loadingMessageIds(session).every(id => session.recalled.includes(id)), 'failed preview render still recalls its loading line')
+    assert.equal(fake.previewCalls.length, 1)
   assert.equal(store.countJobsByStatus('queued'), 0)
   assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
   store.close()
@@ -274,6 +296,19 @@ test('ordinary direct 点歌 branch recalls the search card, sends anonymous aud
   await service.playDirect(session, flow.id, flow.version, 1)
   assert.equal(session.sent.length, sends + 1)
   assert.match(session.lastText(), /过期|已处理/)
+  store.close()
+})
+
+test('VIP metadata from search reaches both candidate-list and selected-song card renderers', async () => {
+  const { service, store, fake } = svc({ vip: true })
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晴天')
+  const flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  assert.equal(fake.candidateCalls[0][0].vip, true)
+  assert.equal(fake.candidateCalls[0][1].vip, false)
+  await service.pick(session, flow.id, flow.version, 1)
+  assert.equal(fake.cardCalls.length, 1)
+  assert.equal(fake.cardCalls[0].vip, true)
   store.close()
 })
 
@@ -389,7 +424,7 @@ test('返回上一级 works from style to reissued candidate list and from previ
   flow = store.getFlow(flow.id)!
   assert.equal(flow.stage, 'style')
   const styleVersion = flow.version
-  const originalLyricCardId = 'msg-2'
+  const originalLyricCardId = `msg-${session.sent.length - 1}`
   const firstStylePanelId = flow.cardMessageId!
   assert.notEqual(firstStylePanelId, originalLyricCardId)
   // Stale version of the back button is rejected and changes nothing.
@@ -424,7 +459,9 @@ test('返回上一级 works from style to reissued candidate list and from previ
   const previewVersion = flow.version
   const uiMessageId = flow.cardMessageId!
   assert.notEqual(uiMessageId, secondLyricCardId)
-  assert.equal(session.recalled.at(-1), secondStylePanelId, 'style selection recalls only its MD panel')
+  assert.ok(session.recalled.includes(secondStylePanelId), 'style selection recalls its MD panel')
+  assert.equal(session.sent.at(-2), '加载中…', 'style selection announces preview rendering')
+  assert.ok(session.recalled.includes(loadingMessageIds(session).at(-1)!), 'preview loading line is recalled before preview card')
   await service.back(session, flow.id, previewVersion)
   flow = store.getFlow(flow.id)!
   assert.equal(flow.stage, 'style')

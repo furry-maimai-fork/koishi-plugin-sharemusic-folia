@@ -31,6 +31,8 @@ export interface Song extends SongRef {
   /** Milliseconds; 0 when the provider does not disclose a duration. */
   durationMs: number
   coverUrl?: string
+  /** Provider reports VIP membership required for full/high-quality playback (Netease fee 1 or 8). */
+  vip?: boolean
 }
 
 /** A search hit. Alias of Song so callers can name the candidate type explicitly. */
@@ -39,7 +41,7 @@ export type SongCandidate = Song
 export type Track = Song
 
 /** Accepts a full Song or just `{ source, id }`; providers fill missing details when they can. */
-export type SongInput = SongRef & Partial<Pick<Song, 'title' | 'artists' | 'album' | 'durationMs' | 'coverUrl'>>
+export type SongInput = SongRef & Partial<Pick<Song, 'title' | 'artists' | 'album' | 'durationMs' | 'coverUrl' | 'vip'>>
 
 /** Same shape as Folia's Word (times in seconds). */
 export interface Word {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.20 — 2026-12-24
+
+- Added NetEase VIP recognition: song rows with `fee=1` or `fee=8` (top-level `fee`, or `privilege.fee` as a fallback) are marked VIP; free `fee=0` and album-purchase `fee=4` rows are not. Gold `VIP` badges now sit at the upper-right corner of every VIP cover: the candidate list hero cover, each matching mini track cover, and the selected-song lyric-card cover. Regular songs never get the badge, and VIP state participates in both card cache keys so old cached cards redraw.
+- Simplified both cards to a flat, opaque, calmer look: removed the liquid-glass backdrop blurs, translucent layered sheens, optical-disc/jewel-case decorations, animated optical script, and embedded webfont downloads from the card output (system UI fonts are used instead). The candidate renderer also skips the now-unused FFmpeg cover optical analysis.
+- Card rendering is much faster: a loopback HTTP server now serves card HTML/resources without Playwright `page.route` interception (the route setup/navigation alone cost ~2.5s), and one warmed page per device pixel ratio is reused under a serial render lock. Measured on this machine: warm candidate-list render dropped from ~5.7s to ~0.8–1.0s; warm selected-song card from ~4.8s to ~0.6s. First render still needs browser warm-up, and the browser still closes after 180s idle or plugin dispose.
+- Every actual card render (candidate list, selected lyric card, and Folia preview frame) now sends a temporary `加载中…` line first and always recalls it after rendering, including when rendering fails, before posting the finished card.
+
 ## 0.4.19 — 2026-12-24
 
 - Added a `下载` button after `直接播放` on the candidate card. It replaces the card with a new Markdown-only quality picker (`标准 128k` / `较高 192k` / `极高 320k` / `无损`) and includes back navigation. All downloads send the full audio as a file regardless of duration; unavailable lossless is reported with the actual quality returned by the source.

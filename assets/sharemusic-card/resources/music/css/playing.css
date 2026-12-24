@@ -829,3 +829,38 @@
   color: var(--ink-secondary);
   line-height: 1.55;
 }
+
+/* VIP card: larger badge proportional to the full square cover. */
+.cover-hero > .vip-badge {
+  top: 16px;
+  right: 16px;
+  min-width: 58px;
+  height: 31px;
+  padding: 0 10px;
+  border-width: 1.5px;
+  border-radius: 9px;
+  font-size: 18px;
+  letter-spacing: 0.045em;
+  box-shadow: 0 5px 15px rgb(17 12 4 / 46%), inset 0 1.5px 0 rgb(255 244 188 / 30%), inset 0 -1.5px 0 rgb(91 49 0 / 42%);
+  text-shadow: 0 1.5px 0 rgb(65 34 0 / 92%), 0 0 8px rgb(255 205 84 / 26%);
+}
+
+.with-lyrics:not(.lyrics-sheet) .cover-hero > .vip-badge {
+  top: 12px;
+  right: 12px;
+  min-width: 48px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 15px;
+}
+
+.lyrics-sheet .cover-hero > .vip-badge {
+  top: 11px;
+  right: 11px;
+  min-width: 44px;
+  height: 23px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 14px;
+}

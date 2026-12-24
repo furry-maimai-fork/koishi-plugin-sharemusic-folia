@@ -5,9 +5,8 @@ import { join, resolve } from 'node:path'
 export const CARD_ASSET_ROOT = resolve(__dirname, '..', '..', 'assets', 'sharemusic-card')
 export const CARD_RESOURCE_ROOT = join(CARD_ASSET_ROOT, 'resources')
 
-/** Virtual same-origin URL used only inside the isolated Playwright page. */
-export const CARD_PAGE_ORIGIN = 'http://sharemusic-card.local'
-export const CARD_PLURESPATH = `${CARD_PAGE_ORIGIN}/resources/`
+/** Same-origin relative resource prefix; the renderer serves it through a loopback server. */
+export const CARD_PLURESPATH = '/resources/'
 
 export const CARD_TEMPLATE_PLAYING = join(CARD_RESOURCE_ROOT, 'music', 'html', 'playing.html')
 export const CARD_LAYOUT_DEFAULT = join(CARD_RESOURCE_ROOT, 'common', 'html', 'default.html')

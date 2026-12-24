@@ -491,6 +491,7 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
     },
     cover: cover.dataUrl,
     coverKind: cover.kind,
+    vip: input.vip === true,
     backgroundImage: cover.dataUrl,
     theme,
     material: {

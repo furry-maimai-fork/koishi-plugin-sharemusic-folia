@@ -44,6 +44,7 @@
     </div>
     <div class="cover-wrap side-a-cover {{cover0 ? '' : 'cover-missing'}} {{trans0 ? 'is-transparent-cover' : ''}}">
       {{if cover0}}<img class="icon" src="{{cover0}}" alt="" width="104" height="104">{{/if}}
+      {{if vip && vip[0]}}<span class="vip-badge" aria-label="VIP">VIP</span>{{/if}}
     </div>
     <span class="track-sticker side-a-sticker">01</span>
   </div>
@@ -80,6 +81,7 @@
           </div>
           <div class="cover-wrap track-cover {{coverItem ? '' : 'cover-missing'}} {{transItem ? 'is-transparent-cover' : ''}}">
             {{if coverItem}}<img class="icon" src="{{coverItem}}" alt="" width="50" height="50">{{/if}}
+            {{if vip && vip[index]}}<span class="vip-badge" aria-label="VIP">VIP</span>{{/if}}
           </div>
           <span class="track-sticker track-card-sticker">{{value < 10 ? '0' + value : value}}</span>
         </div>

@@ -1,10 +1,10 @@
 import template from 'art-template'
-import { chromium, type Browser, type BrowserContext, type Page, type Route } from 'playwright-core'
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
+import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import {
   CARD_CSS_TEMPLATE_WIDTH,
-  CARD_PAGE_ORIGIN,
   CARD_RESOURCE_ROOT,
   CARD_TEMPLATE_SCALE,
   SONG_CARD_WIDTH,
@@ -58,80 +58,110 @@ function abortError(): Error {
 
 const cardAssetCache = new Map<string, { bytes: Buffer; contentType: string }>()
 
-async function serveCardAsset(route: Route, html: string): Promise<void> {
-  const request = route.request()
-  if (request.method() !== 'GET') {
-    await route.fulfill({ status: 405, body: 'Method Not Allowed' })
-    return
+async function loadCardAsset(filePath: string): Promise<{ bytes: Buffer; contentType: string }> {
+  let cached = cardAssetCache.get(filePath)
+  if (!cached) {
+    const bytes = await readFile(filePath)
+    let contentType = contentTypeFor(filePath)
+    // The original resource set contains a few WebP/JPEG payloads with .png names.
+    // Sniffing preserves those bytes and gives Chromium the truthful image MIME type.
+    if (/\.(?:png|jpe?g|webp|gif|avif)$/i.test(filePath)) contentType = sniffImageMime(bytes) || contentType
+    cached = { bytes, contentType }
+    if (cardAssetCache.size < 256) cardAssetCache.set(filePath, cached)
   }
-  let url: URL
-  try {
-    url = new URL(request.url())
-  } catch {
-    await route.fulfill({ status: 400, body: 'Bad Request' })
-    return
-  }
-  if (url.origin !== CARD_PAGE_ORIGIN) {
-    await route.abort()
-    return
-  }
-  if (url.pathname === '/rendered.html') {
-    await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html })
-    return
-  }
-  if (url.pathname === '/favicon.ico') {
-    await route.fulfill({ status: 204, body: '' })
-    return
-  }
-  if (!url.pathname.startsWith('/resources/')) {
-    await route.fulfill({ status: 404, body: 'Not Found' })
-    return
-  }
-  let relativePath: string
-  try {
-    relativePath = decodeURIComponent(url.pathname.slice('/resources/'.length))
-  } catch {
-    await route.fulfill({ status: 400, body: 'Bad Request' })
-    return
-  }
-  const filePath = resolve(CARD_RESOURCE_ROOT, relativePath)
-  if (!filePath.startsWith(`${CARD_RESOURCE_ROOT}${sep}`)) {
-    await route.fulfill({ status: 403, body: 'Forbidden' })
-    return
-  }
-  try {
-    let cached = cardAssetCache.get(filePath)
-    if (!cached) {
-      const bytes = await readFile(filePath)
-      let contentType = contentTypeFor(filePath)
-      // The original resource set contains a few WebP/JPEG payloads with .png names.
-      // Sniffing preserves those bytes and gives Chromium the truthful image MIME type.
-      if (/\.(?:png|jpe?g|webp|gif|avif)$/i.test(filePath)) contentType = sniffImageMime(bytes) || contentType
-      cached = { bytes, contentType }
-      if (cardAssetCache.size < 256) cardAssetCache.set(filePath, cached)
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: cached.contentType,
-      body: cached.bytes,
-      headers: { 'cache-control': 'no-store' },
-    })
-  } catch {
-    await route.fulfill({ status: 404, body: 'Not Found' })
+  return cached
+}
+
+interface CardPageServer {
+  origin: string
+  setHtml(html: string): void
+  close(): Promise<void>
+}
+
+async function startCardPageServer(): Promise<CardPageServer> {
+  let currentHtml = ''
+  const server = createServer((request, response) => {
+    void (async () => {
+      const reply = (status: number, body: string | Buffer = '', contentType = 'text/plain; charset=utf-8') => {
+        response.writeHead(status, { 'content-type': contentType, 'cache-control': 'no-store', 'content-length': String(Buffer.byteLength(body)) })
+        response.end(body)
+      }
+      if (request.method !== 'GET') return reply(405, 'Method Not Allowed')
+      let url: URL
+      try {
+        url = new URL(request.url ?? '/', 'http://127.0.0.1')
+      } catch {
+        return reply(400, 'Bad Request')
+      }
+      if (url.pathname === '/rendered.html') {
+        if (!currentHtml) return reply(404, 'Not Found')
+        return reply(200, currentHtml, 'text/html; charset=utf-8')
+      }
+      if (url.pathname === '/favicon.ico') return reply(204)
+      if (!url.pathname.startsWith('/resources/')) return reply(404, 'Not Found')
+      let relativePath: string
+      try {
+        relativePath = decodeURIComponent(url.pathname.slice('/resources/'.length))
+      } catch {
+        return reply(400, 'Bad Request')
+      }
+      const filePath = resolve(CARD_RESOURCE_ROOT, relativePath)
+      if (!filePath.startsWith(`${CARD_RESOURCE_ROOT}${sep}`)) return reply(403, 'Forbidden')
+      try {
+        const cached = await loadCardAsset(filePath)
+        return reply(200, cached.bytes, cached.contentType)
+      } catch {
+        return reply(404, 'Not Found')
+      }
+    })().catch(() => { try { response.destroy() } catch { /* already closed */ } })
+  })
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen)
+    server.listen(0, '127.0.0.1', () => resolveListen())
+  })
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('card server did not expose a TCP port')
+  return {
+    origin: `http://127.0.0.1:${address.port}`,
+    setHtml: value => { currentHtml = value },
+    close: () => new Promise<void>(resolveClose => server.close(() => resolveClose())),
   }
 }
 
-async function closeQuietly(_browser: Browser | undefined, context: BrowserContext | undefined): Promise<void> {
-  if (context) await context.close().catch(() => {})
+interface WarmCardLane {
+  context: BrowserContext
+  page: Page
+  errors: string[]
 }
 
-// Card rendering is latency-sensitive and previously paid a full Chromium cold launch for every
-// card. Keep one warm browser per plugin process; each render still gets a fresh isolated context
-// and its own local-only router. Idle shutdown releases memory after a quiet period.
+interface SharedCardBrowser {
+  browser: Browser
+  executablePath: string
+  idle: NodeJS.Timeout | null
+  server: CardPageServer
+  lanes: Map<string, WarmCardLane>
+}
+
+// Card rendering is latency-sensitive. A cold browser launch and a fresh Playwright page both
+// cost hundreds of milliseconds here (page.route interception adds ~2s). Keep one warm browser
+// plus one reusable page per device scale, and serve assets through a loopback HTTP server.
 const CARD_BROWSER_IDLE_MS = 180_000
-let sharedCardBrowser: { browser: Browser; executablePath: string; idle: NodeJS.Timeout | null } | null = null
-let sharedCardBrowserLaunch: Promise<Browser> | null = null
+let sharedCardBrowser: SharedCardBrowser | null = null
+let sharedCardBrowserLaunch: Promise<SharedCardBrowser> | null = null
 let sharedCardBrowserLaunchPath = ''
+let cardRenderTail: Promise<void> = Promise.resolve()
+
+async function withCardRenderLock<T>(task: () => Promise<T>): Promise<T> {
+  const previous = cardRenderTail
+  let release!: () => void
+  cardRenderTail = new Promise<void>(resolve => { release = resolve })
+  await previous.catch(() => undefined)
+  try {
+    return await task()
+  } finally {
+    release()
+  }
+}
 
 function armIdleClose(shared: NonNullable<typeof sharedCardBrowser>): void {
   if (shared.idle) clearTimeout(shared.idle)
@@ -139,27 +169,82 @@ function armIdleClose(shared: NonNullable<typeof sharedCardBrowser>): void {
   shared.idle.unref?.()
 }
 
-/** Shared warm Chromium for card screenshots. Returns in ~tens of ms instead of a cold launch. */
-async function acquireSharedCardBrowser(executablePath: string, timeoutMs: number): Promise<Browser> {
+async function disposeSharedCardBrowser(shared: SharedCardBrowser): Promise<void> {
+  if (shared.idle) clearTimeout(shared.idle)
+  await shared.browser.close().catch(() => undefined)
+  await shared.server.close().catch(() => undefined)
+  for (const lane of shared.lanes.values()) await lane.context.close().catch(() => undefined)
+  shared.lanes.clear()
+}
+
+/** Shared warm Chromium plus its loopback asset server. */
+async function acquireSharedCardBrowser(executablePath: string, timeoutMs: number): Promise<SharedCardBrowser> {
   if (sharedCardBrowser?.browser.isConnected() && sharedCardBrowser.executablePath === executablePath) {
     armIdleClose(sharedCardBrowser)
-    return sharedCardBrowser.browser
+    return sharedCardBrowser
   }
-  if (sharedCardBrowser) await closeSharedCardBrowser()
+  if (sharedCardBrowser) {
+    const stale = sharedCardBrowser
+    sharedCardBrowser = null
+    await disposeSharedCardBrowser(stale)
+  }
   if (sharedCardBrowserLaunch && sharedCardBrowserLaunchPath === executablePath) return sharedCardBrowserLaunch
   if (sharedCardBrowserLaunch) await sharedCardBrowserLaunch.catch(() => undefined)
   sharedCardBrowserLaunchPath = executablePath
-  sharedCardBrowserLaunch = chromium.launch({
-    executablePath, headless: true, timeout: timeoutMs,
-    args: ['--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb'],
-  }).then(browser => {
+  sharedCardBrowserLaunch = (async () => {
+    const browser = await chromium.launch({
+      executablePath, headless: true, timeout: timeoutMs,
+      args: ['--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb'],
+    })
     if (!browser.isConnected()) throw new Error('card browser disconnected during warm-up')
-    sharedCardBrowser = { browser, executablePath, idle: null }
-    armIdleClose(sharedCardBrowser)
-    browser.on('disconnected', () => { if (sharedCardBrowser?.browser === browser) sharedCardBrowser = null })
-    return browser
-  }).finally(() => { sharedCardBrowserLaunch = null })
+    let server: CardPageServer
+    try {
+      server = await startCardPageServer()
+    } catch (error) {
+      await browser.close().catch(() => undefined)
+      throw error
+    }
+    const shared: SharedCardBrowser = { browser, executablePath, idle: null, server, lanes: new Map() }
+    sharedCardBrowser = shared
+    armIdleClose(shared)
+    browser.on('disconnected', () => {
+      if (sharedCardBrowser !== shared) return
+      sharedCardBrowser = null
+      if (shared.idle) clearTimeout(shared.idle)
+      void shared.server.close().catch(() => undefined)
+      shared.lanes.clear()
+    })
+    return shared
+  })().finally(() => { sharedCardBrowserLaunch = null })
   return sharedCardBrowserLaunch
+}
+
+async function getWarmCardLane(shared: SharedCardBrowser, deviceScaleFactor: number): Promise<WarmCardLane> {
+  const key = String(deviceScaleFactor)
+  const existing = shared.lanes.get(key)
+  if (existing && !existing.page.isClosed()) return existing
+  if (existing) {
+    shared.lanes.delete(key)
+    await existing.context.close().catch(() => undefined)
+  }
+  const context = await shared.browser.newContext({
+    viewport: { width: SONG_CARD_WIDTH + 80, height: 960 },
+    deviceScaleFactor,
+    locale: 'zh-CN',
+    colorScheme: 'light',
+    javaScriptEnabled: true,
+  })
+  try {
+    const page = await context.newPage()
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    const lane: WarmCardLane = { context, page, errors }
+    shared.lanes.set(key, lane)
+    return lane
+  } catch (error) {
+    await context.close().catch(() => undefined)
+    throw error
+  }
 }
 
 /** Close the warm card browser (plugin unload / tests / idle memory release). */
@@ -167,8 +252,7 @@ export async function closeSharedCardBrowser(): Promise<void> {
   const current = sharedCardBrowser
   sharedCardBrowser = null
   if (!current) return
-  if (current.idle) clearTimeout(current.idle)
-  await current.browser.close().catch(() => undefined)
+  await disposeSharedCardBrowser(current)
 }
 
 /**
@@ -186,68 +270,63 @@ export async function rasterizeSongCardHtml(html: string, options: RenderSongCar
   }
   const executablePath = resolveBrowserExecutable(options.executablePath)
 
-  let browser: Browser | undefined
-  let context: BrowserContext | undefined
-  let page: Page | undefined
-  const onAbort = (): void => { void context?.close().catch(() => {}) }
-  options.signal?.addEventListener('abort', onAbort, { once: true })
-
-  try {
-    browser = await acquireSharedCardBrowser(executablePath, timeoutMs)
-    context = await browser.newContext({
-      viewport: { width: SONG_CARD_WIDTH + 80, height: 960 },
-      deviceScaleFactor,
-      locale: 'zh-CN',
-      colorScheme: 'light',
-      javaScriptEnabled: true,
-    })
+  return withCardRenderLock(async () => {
+    const shared = await acquireSharedCardBrowser(executablePath, timeoutMs)
+    const lane = await getWarmCardLane(shared, deviceScaleFactor)
+    const { context, page, errors: pageErrors } = lane
+    const laneKey = String(deviceScaleFactor)
     context.setDefaultTimeout(timeoutMs)
-    page = await context.newPage()
     page.setDefaultTimeout(timeoutMs)
-    const pageErrors: string[] = []
-    page.on('pageerror', error => pageErrors.push(error.message))
-    await page.route('**/*', route => serveCardAsset(route, html))
-
-    await page.goto(`${CARD_PAGE_ORIGIN}/rendered.html`, { waitUntil: 'load', timeout: timeoutMs })
-    await page.evaluate(async () => { await document.fonts.ready })
-    await page.waitForFunction(() => {
-      const images = Array.from(document.images)
-      return images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0)
-    }, undefined, { timeout: timeoutMs })
-    // Upstream's inline optical script installs --lg-rim at the window load event.
-    // On the target Edge build it is synchronous; wait for it explicitly so paint matches.
-    await page.waitForFunction(() => {
-      const element = document.querySelector<HTMLElement>('.music_title_box')
-      return Boolean(element?.style.getPropertyValue('--lg-rim'))
-    }, undefined, { timeout: timeoutMs })
-    await page.evaluate(() => new Promise<void>(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))))
-    if (pageErrors.length) throw new Error(`card page script failed: ${pageErrors[0]}`)
-
-    const rect = await page.locator('.container').evaluate(element => {
-      const bounds = element.getBoundingClientRect()
-      return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
-    })
-    if (!Number.isFinite(rect.height) || rect.height < 100 || rect.width < SONG_CARD_WIDTH - 1) {
-      throw new Error(`unexpected card bounds: ${rect.width}x${rect.height}`)
+    pageErrors.length = 0
+    shared.server.setHtml(html)
+    const onAbort = (): void => {
+      if (shared.lanes.get(laneKey) !== lane) return
+      shared.lanes.delete(laneKey)
+      void lane.context.close().catch(() => undefined)
     }
-    const clipWidth = Math.ceil(rect.width)
-    const clipHeight = Math.ceil(rect.height)
-    await page.setViewportSize({ width: clipWidth, height: clipHeight })
-    await page.evaluate(() => new Promise<void>(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))))
-    if (pageErrors.length) throw new Error(`card page script failed: ${pageErrors[0]}`)
-    return await page.screenshot({
-      type: 'png',
-      omitBackground: true,
-      animations: 'disabled',
-      clip: { x: rect.x, y: rect.y, width: clipWidth, height: clipHeight },
-    })
-  } catch (error) {
-    if (options.signal?.aborted) throw abortError()
-    throw error
-  } finally {
-    options.signal?.removeEventListener('abort', onAbort)
-    await closeQuietly(browser, context)
-  }
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      await page.setViewportSize({ width: SONG_CARD_WIDTH + 80, height: 960 })
+      await page.goto(`${shared.server.origin}/rendered.html`, { waitUntil: 'load', timeout: timeoutMs })
+      await page.evaluate(async () => { await document.fonts.ready })
+      await page.waitForFunction(() => {
+        const images = Array.from(document.images)
+        return images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0)
+      }, undefined, { timeout: timeoutMs })
+      await page.evaluate(() => new Promise<void>(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))))
+      if (pageErrors.length) throw new Error(`card page script failed: ${pageErrors[0]}`)
+
+      const rect = await page.locator('.container').evaluate(element => {
+        const bounds = element.getBoundingClientRect()
+        return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+      })
+      if (!Number.isFinite(rect.height) || rect.height < 100 || rect.width < SONG_CARD_WIDTH - 1) {
+        throw new Error(`unexpected card bounds: ${rect.width}x${rect.height}`)
+      }
+      const clipWidth = Math.ceil(rect.width)
+      const clipHeight = Math.ceil(rect.height)
+      await page.setViewportSize({ width: clipWidth, height: clipHeight })
+      await page.evaluate(() => new Promise<void>(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))))
+      if (pageErrors.length) throw new Error(`card page script failed: ${pageErrors[0]}`)
+      const shot = await page.screenshot({
+        type: 'png',
+        omitBackground: true,
+        animations: 'disabled',
+        clip: { x: rect.x, y: rect.y, width: clipWidth, height: clipHeight },
+      })
+      armIdleClose(shared)
+      return shot
+    } catch (error) {
+      if (shared.lanes.get(laneKey) === lane) {
+        shared.lanes.delete(laneKey)
+        await lane.context.close().catch(() => undefined)
+      }
+      if (options.signal?.aborted) throw abortError()
+      throw error
+    } finally {
+      options.signal?.removeEventListener('abort', onAbort)
+    }
+  })
 }
 
 /**
@@ -273,6 +352,7 @@ export async function renderSongCardWithInfo(input: SongCardInput, options: Rend
     themeTone: data.theme.tone === 'light' ? 'light' : 'dark',
     title: data.song.title,
     artist: data.song.artist,
+    vip: data.vip,
   }
   return { buffer, width, height, mimeType: 'image/png', info, data }
 }

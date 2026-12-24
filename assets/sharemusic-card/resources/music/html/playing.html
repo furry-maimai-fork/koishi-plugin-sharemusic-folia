@@ -20,6 +20,7 @@
       {{else}}
       <img class="cover-hero-image" src="{{pluResPath}}image/player/upic_00.png" alt="暂无封面">
       {{/if}}
+      {{if vip}}<span class="vip-badge" aria-label="VIP">VIP</span>{{/if}}
     </div>
     <div class="player-song {{song.compactMeta ? 'meta-compact' : ''}}{{song.duration ? '' : ' no-duration'}}">
       <h2 class="player-title {{song.titleSizeClass || ''}}">{{song.title}}</h2>

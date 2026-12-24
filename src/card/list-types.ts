@@ -28,6 +28,8 @@ export interface CandidateSongInput {
   /** Data-URL alias accepted from raw Song objects; remote http(s) cover URLs are not fetched here. */
   coverUrl?: string
   coverDataUrl?: string
+  /** Show the gold VIP badge at the cover's upper-right corner. */
+  vip?: boolean
 }
 
 export interface CandidateListCardInput {
@@ -84,6 +86,7 @@ export interface CandidateListCardViewModel {
   zuozhe: string[]
   pic: string[]
   coverMeta: Array<{ src: string; isTransparent: boolean; cdStyle: string }>
+  vip: boolean[]
   duration: string[]
   showDuration: boolean
   hasCovers: boolean
@@ -123,6 +126,7 @@ export interface CandidateListCardInfo extends SongCardSize {
   hasPrevious: boolean
   hasNext: boolean
   themeTone: 'light' | 'dark'
+  vipCount: number
   backgroundKind: 'original' | 'custom'
   backgroundId: number | null
 }
