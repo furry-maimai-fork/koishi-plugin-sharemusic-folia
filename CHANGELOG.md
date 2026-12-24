@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — 2026-12-24
+
+- Fixed missing Lite playback bar/play button on the browser self-render page. The chrome-pruning rule accidentally matched every `.lite-chrome-item`, which also includes the bottom transport overlay. Only the top-left back and top-right HUD buttons are hidden now; the original playback bar, play button, progress slider, artist/title and duration stay visible and drive the real browser audio.
+- Fixed host-loaded animation mods not appearing in the Lite style picker. Client-only mods must keep `hasMain: false` in the native snapshot even though they have a `client` entry; the host registry bridge now does this, and the real `/mods/<id>/<client>` module and its relative imports load into the original picker (verified with all four live host mods: 糖果飞行/星潮银河/提示词/文闪).
+
 ## 0.6.0 — 2026-12-24
 
 - Replaced the hand-drawn browser self-render controls with the original Folia-Lite web frontend (vendored `assets/self-render/lite`, 1848 files). A browser bridge (`lite-bridge.js`) hydrates the native bridge snapshot per share with song/cover/translated lyrics and drives real `HTMLAudioElement` playback through `FoliaNative.control`, while preserving the original timeline UI. All original tabs/settings are hidden except the actual **歌词样式 / 动画** and **背景类型** rows and their own native pickers/parameter panels.

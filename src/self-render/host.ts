@@ -144,8 +144,10 @@ export function buildLiteSnapshot(
     author: mod.author || '',
     description: mod.description || '',
     client: mod.clientRelative,
+    // Original Lite loads client-only registrations: hasMain MUST stay false for
+    // visualizer/background client mods even though they have a client entry.
     main: mod.hasMain ? (mod.clientRelative || 'main.js') : '',
-    hasMain: Boolean(mod.hasMain || mod.clientRelative),
+    hasMain: Boolean(mod.hasMain),
     enabled: true,
   }))
   // The upstream bridge expects serialized JSON strings for most slots.

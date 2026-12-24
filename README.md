@@ -1,10 +1,10 @@
-# koishi-plugin-sharemusic-folia
+﻿# koishi-plugin-sharemusic-folia
 
 基于 Folia 的 Koishi 歌词视频生成插件。
 
 把点歌、歌词预览、逐帧渲染、MP4 交付和每日配额放进同一个 Koishi 插件。成片不是实时录屏，而是用真实 Folia visualizer 按歌曲时间离线渲染，再由 FFmpeg 编码为 H.264 + AAC。
 
-当前版本：**0.6.0**。
+当前版本：**0.6.1**。
 
 ## 功能
 

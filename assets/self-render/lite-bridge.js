@@ -174,7 +174,9 @@
       const text = (button.textContent || '').trim()
       if (['封面', 'AI', '歌词', '队列', '模组', '关于'].includes(text)) hide(button)
     }
-    for (const element of document.querySelectorAll('.lite-chrome-item,.lite-hud-toggle')) hide(element)
+    // Only hide the two top chrome buttons. The bottom playback bar also carries
+    // lite-chrome-item styling and must stay visible and clickable.
+    for (const element of document.querySelectorAll('button[aria-label="返回"],button[aria-label="HUD 投影"],.lite-hud-toggle')) hide(element)
     for (const element of panel.querySelectorAll('.lite-settings-top')) hide(element)
     for (const element of panel.querySelectorAll('.lite-settings-col--settings')) hide(element)
     const look = panel.querySelector('.lite-settings-col--look')

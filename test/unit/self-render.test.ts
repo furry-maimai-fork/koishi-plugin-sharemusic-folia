@@ -76,7 +76,10 @@ test('public self-render host hydrates the original Folia Lite UI with this song
     assert.equal(lyric.lines[0].s, 500)
     assert.equal(lyric.lines[0].e, 3000)
     assert.equal(lyric.lines[0].t, '第一句歌词')
-    assert.equal(JSON.parse(snapshot.mods)[0].name, '糖果飞行')
+    const hostMod = JSON.parse(snapshot.mods)[0]
+    assert.equal(hostMod.name, '糖果飞行')
+    assert.equal(hostMod.client, 'client.js')
+    assert.equal(hostMod.hasMain, false, 'Lite only imports client registrations when hasMain is false')
     assert.equal(JSON.parse(snapshot.spectrum).enabled, true)
     assert.equal(JSON.parse(snapshot.queue).entries[0].key, 'netease:42')
     assert.equal((await fetch(`http://127.0.0.1:${port}/lite-bridge.js`)).status, 200)
@@ -115,4 +118,6 @@ test('the real Lite build is vendored and the bridge exposes only lyric-animatio
   assert.match(bridge, /__foliaSpectrum/, 'feeds real analyser data into the original visualizers')
   assert.match(bridge, /wordColors|themeCache|folia_lite_active_theme_v1/, 'hydrates the original keyword highlight theme cache')
   assert.match(bridge, /FoliaNative\.control|native\.control/, 'drives real playback through the original native control hook')
+  assert.match(bridge, /button\[aria-label="返回"\].*button\[aria-label="HUD 投影"\]/, 'only top chrome buttons are hidden')
+  assert.ok(!bridge.includes("querySelectorAll('.lite-chrome-item,.lite-hud-toggle')"), 'the bottom playback bar also has lite-chrome-item and must never be hidden')
 })
