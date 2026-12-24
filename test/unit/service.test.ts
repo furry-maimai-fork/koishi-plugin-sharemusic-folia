@@ -51,6 +51,11 @@ function loadingMessageIds(session: FakeSession): string[] {
   return session.sent.flatMap((entry, index) => entry === '加载中…' ? [`msg-${index + 1}`] : [])
 }
 
+function lastMarkdownBody(session: FakeSession): string {
+  const entry = session.sent.at(-1) as any
+  return entry?.children?.[0]?.attrs?.content ?? entry?.attrs?.content ?? ''
+}
+
 function svc(overrides: {
   instrumental?: boolean
   previewThrows?: boolean
@@ -331,6 +336,9 @@ test('public self-render adds a browser-open button under the style picker and s
   const text = session.lastText()
   assert.ok(text.includes('[在自己的浏览器中渲染](https://music.example.test/s/deadbeef)'))
   assert.ok(text.indexOf('smback') < text.indexOf('在自己的浏览器中渲染'), 'browser button sits below the whole style table including back')
+  const body = lastMarkdownBody(session)
+  assert.ok(body.split('\n').filter(line => line.trimStart().startsWith('|')).every(line => !line.includes('smback')), 'the back button is not a table row or table cell')
+  assert.ok(body.trimEnd().split('\n').at(-3)?.includes('smback'), 'back button is emitted as its own standalone line before the browser link')
   assert.equal(shared?.song.id, '100')
   assert.equal(shared?.lyrics.length, 3)
   assert.ok(shared?.styles.length === BUILTIN_STYLES.length && shared.styles.every(style => !style.mode.startsWith('mod:')))
@@ -418,6 +426,7 @@ test('download button opens a new Markdown quality card; selecting a quality alw
     assert.ok(cardText.includes(encodeURIComponent(`smget ${flow.id} ${flow.version} 1 ${quality}`)), `quality option ${quality} must be selectable`)
   }
   assert.ok(cardText.includes(encodeURIComponent(`smback ${flow.id} ${flow.version}`)), 'quality card has a back button')
+  assert.ok(lastMarkdownBody(session).split('\n').filter(line => line.trimStart().startsWith('|')).every(line => !line.includes('smback')), 'download back button lives outside the quality table')
   assert.equal(fake.audioCalls.length, 0)
 
   await service.downloadAudio(session, flow.id, flow.version, 1, 'lossless')

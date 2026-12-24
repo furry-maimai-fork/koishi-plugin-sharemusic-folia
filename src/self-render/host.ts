@@ -1,4 +1,4 @@
-/** Public HTTP host for browser-side Folia rendering (static player + one-song data/audio APIs). */
+/** Public HTTP host for the browser self-render page, powered by the unmodified Folia-Lite web UI. */
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -9,7 +9,18 @@ const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff',
-  '.ttf': 'font/ttf', '.bin': 'application/octet-stream', '.wasm': 'application/wasm',
+  '.ttf': 'font/ttf', '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.fpx': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+}
+
+export interface LiteHostMod {
+  id: string
+  name: string
+  version?: string | null
+  author?: string | null
+  description?: string | null
+  clientRelative: string
+  dirPath: string
+  hasMain?: boolean
 }
 
 export interface SelfRenderHostOptions {
@@ -20,6 +31,8 @@ export interface SelfRenderHostOptions {
   pageDir: string
   shares: SelfRenderShareStore
   resolveAudio: (song: SelfRenderShare['song']) => Promise<{ url: string }>
+  /** Host-side Folia mod registry records exposed to the original Lite mod tab. */
+  getLiteMods?: () => LiteHostMod[]
   log?: (message: string) => void
 }
 
@@ -52,25 +65,144 @@ function themeWithBackground(base: Partial<FoliaTheme> | undefined, background: 
   return theme
 }
 
+interface LiteTrack {
+  key: string
+  title: string
+  artist: string
+  album: string
+  duration: number
+  cover?: string
+}
+
+/** Convert plugin lyric lines (seconds) into Folia-Lite's native lyric document (milliseconds). */
+export function toLiteLyric(share: SelfRenderShare, track: LiteTrack): Record<string, unknown> {
+  const ms = (seconds: unknown): number => Math.max(0, Math.round((Number(seconds) || 0) * 1000))
+  const rawLines = Array.isArray(share.lyrics) ? share.lyrics as Array<Record<string, unknown>> : []
+  let hasWords = false
+  const lines = rawLines.map(line => {
+    const text = String(line.fullText ?? line.text ?? '')
+    const words = Array.isArray(line.words)
+      ? (line.words as Array<Record<string, unknown>>).map(word => ({ t: String(word.text ?? word.t ?? ''), s: ms(word.startTime ?? word.s), e: ms(word.endTime ?? word.e) })).filter(word => word.t)
+      : []
+    if (words.length) hasWords = true
+    const out: Record<string, unknown> = { s: ms(line.startTime ?? line.s), e: ms(line.endTime ?? line.e), t: text }
+    if (words.length) out.w = words
+    if (typeof line.translation === 'string' && line.translation) out.tr = line.translation
+    if (typeof line.romanization === 'string' && line.romanization) out.ro = line.romanization
+    return out
+  })
+  return {
+    rev: 3,
+    trackKey: track.key,
+    source: '网易云音乐',
+    manual: false,
+    cacheSize: 0,
+    cacheCount: 0,
+    matching: false,
+    offset: 0,
+    wordLevel: hasWords,
+    lines,
+  }
+}
+
+/** Turn a stored one-song share into the exact window.__LITE_INIT snapshot the original UI reads. */
+export function buildLiteSnapshot(
+  defaults: Record<string, any>,
+  share: SelfRenderShare,
+  mods: LiteHostMod[],
+): Record<string, unknown> {
+  const state = JSON.parse(JSON.stringify(defaults.state ?? {})) as Record<string, any>
+  const artist = share.song.artists?.map(item => item.name).filter(Boolean).join(' / ') || ''
+  const track: LiteTrack = {
+    key: `netease:${share.song.id}`,
+    title: share.song.title,
+    artist,
+    album: share.song.album?.name ?? '',
+    duration: Math.max(0, Number(share.song.durationMs) || 0),
+  }
+  if (share.coverDataUrl) track.cover = share.coverDataUrl
+  state.track = track
+  state.previous = null
+  state.playing = false
+  state.position = 0
+  state.buffering = false
+  state.speed = 1
+  state.aiLyricMatchEnabled = false
+  state.lastMusicPackage = 'netease'
+  state.knownMusicApps = [{ package: 'netease', label: 'ShareMusic' }]
+  state.lyricStatus = '网易云音乐'
+  state.lyricRev = 3
+  state.version = 'Folia-Lite 2.3.6 · ShareMusic'
+  const queueEntries = [{ ...track, packageName: 'netease' }]
+  state.queue = { entries: queueEntries, cursor: 0, error: '' }
+  const lyric = toLiteLyric(share, track)
+  const liteMods = mods.map(mod => ({
+    dir: mod.id,
+    id: mod.id,
+    name: mod.name,
+    version: mod.version || '',
+    author: mod.author || '',
+    description: mod.description || '',
+    client: mod.clientRelative,
+    main: mod.hasMain ? (mod.clientRelative || 'main.js') : '',
+    hasMain: Boolean(mod.hasMain || mod.clientRelative),
+    enabled: true,
+  }))
+  // The upstream bridge expects serialized JSON strings for most slots.
+  const theme = share.theme
+  const hasHighlight = Boolean(theme && ((theme.dark?.wordColors as unknown[] | undefined)?.length || (theme.light?.wordColors as unknown[] | undefined)?.length))
+  const themeCache = theme ? JSON.stringify({ dual: theme, mode: hasHighlight ? 'ai' : 'custom', songKey: track.key }) : ''
+  return {
+    ...defaults,
+    state: JSON.stringify(state),
+    lyric: JSON.stringify(lyric),
+    queue: JSON.stringify({ entries: queueEntries, cursor: 0, error: '' }),
+    mods: JSON.stringify(liteMods),
+    apps: '[]',
+    font: '{}',
+    video: '{}',
+    cappella: { avatars: '[]', emoji: '[]' },
+    themeCache,
+    ai: JSON.stringify({ baseUrl: '', model: '', hasKey: false }),
+    modsPath: mods.length ? '宿主已加载模组' : '',
+    // System lets the original spectrum panel stay On; lite-bridge.js feeds real analyser
+    // values through the same __foliaSpectrum native entry instead of native screen capture.
+    spectrum: JSON.stringify({ enabled: true, source: 'system', fileName: '', audioName: '', updatedAt: 0, gain: 1 }),
+    aiThemes: {},
+    searches: {},
+    previews: {},
+    appFilters: {},
+  }
+}
+
 export async function startSelfRenderHost(options: SelfRenderHostOptions): Promise<SelfRenderHost> {
   const publicOrigin = new URL(options.publicUrl)
   if (publicOrigin.protocol !== 'http:' && publicOrigin.protocol !== 'https:') throw new Error('selfRender.publicUrl 必须是 http(s) 地址')
   const basePath = publicOrigin.pathname.replace(/\/+$/, '')
   const publicBase = `${publicOrigin.origin}${basePath}`
-  const runtimeAssets = path.join(options.runtimeDir, 'assets')
-  const exportHtml = fs.readFileSync(path.join(options.runtimeDir, 'mod-export.html'), 'utf-8')
-  const runtimeHeadStart = exportHtml.indexOf('<script>')
-  const runtimeHeadEnd = exportHtml.indexOf('</head>')
-  if (runtimeHeadStart < 0 || runtimeHeadEnd < runtimeHeadStart) throw new Error('Folia 运行时模板异常：找不到 mod-export 的启动脚本')
-  const runtimeHead = exportHtml.slice(runtimeHeadStart, runtimeHeadEnd)
-  const pageHtml = fs.readFileSync(path.join(options.pageDir, 'index.html'), 'utf-8').replace('<!--FOLIA_RUNTIME_HEAD-->', runtimeHead)
-  const appJs = fs.readFileSync(path.join(options.pageDir, 'app.js'))
-  const appCss = fs.readFileSync(path.join(options.pageDir, 'style.css'), 'utf-8')
+  const liteRoot = path.join(options.pageDir, 'lite')
+  const liteIndexFile = path.join(liteRoot, 'index.html')
+  if (!fs.existsSync(liteIndexFile)) throw new Error('缺少 Folia-Lite 前端构建：assets/self-render/lite/index.html')
+  const liteIndex = fs.readFileSync(liteIndexFile, 'utf-8')
+  const liteDefaults = JSON.parse(fs.readFileSync(path.join(options.pageDir, 'lite-default-snapshot.json'), 'utf-8'))
+  const liteShim = fs.readFileSync(path.join(liteRoot, 'shim.js'))
+  const liteBridge = fs.readFileSync(path.join(options.pageDir, 'lite-bridge.js'))
   const log = options.log ?? (() => undefined)
+
+  function modsNow(): LiteHostMod[] {
+    try { return options.getLiteMods?.() ?? [] } catch { return [] }
+  }
+  function renderLitePage(token: string, share: SelfRenderShare): string {
+    const snapshot = buildLiteSnapshot(liteDefaults, share, modsNow())
+    const inject = `<base href="${basePath}/">`
+      + `<script>window.__LITE_INIT=${JSON.stringify(snapshot).replace(/</g, '\\u003c')};window.__SHAREMUSIC_TOKEN__=${JSON.stringify(token)};window.__SHAREMUSIC_BASE__=${JSON.stringify(basePath)};</script>`
+      + '<script src="/__lite/shim.js"></script><script src="/lite-bridge.js"></script>'
+    const html = liteIndex.replace('<head>', `<head>${inject}`)
+    return html
+  }
 
   const server = http.createServer((req, res) => {
     void (async () => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method-not-allowed' })
       let url: URL
       try { url = new URL(req.url ?? '/', 'http://127.0.0.1') } catch { return json(res, 400, { error: 'bad-request' }) }
       let pathname = url.pathname
@@ -78,6 +210,16 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
         if (pathname !== basePath && !pathname.startsWith(`${basePath}/`)) return json(res, 404, { error: 'not-found' })
         pathname = pathname.slice(basePath.length) || '/'
       }
+      if (pathname === '/__lite/call' && req.method === 'POST') {
+        let body = ''
+        req.on('data', chunk => { if (body.length < 200_000) body += chunk })
+        await new Promise<void>(resolve => req.on('end', () => resolve()))
+        // Audio playback and preference persistence are handled in the page by lite-bridge.js.
+        // This endpoint is the upstream shim's no-op echo so it never breaks on missing native hooks.
+        return json(res, 200, { ok: true, result: null })
+      }
+      if (pathname === '/__lite/events' && req.method === 'GET') { res.writeHead(204); res.end(); return }
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method-not-allowed' })
       const headOnly = req.method === 'HEAD'
       const reply = (status: number, body: string | Buffer, type: string, cache = 'no-store') => {
         res.writeHead(status, { 'content-type': type, 'cache-control': cache, 'content-length': String(Buffer.byteLength(body)) })
@@ -85,17 +227,17 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
       }
       try {
         if (pathname === '/' || pathname === '/index.html') {
-          return reply(200, '<!doctype html><meta charset="utf-8"><title>ShareMusic 自助渲染</title><style>body{font:16px system-ui;padding:32px;background:#101318;color:#eef}code{color:#ffd86a}</style><h1>ShareMusic · 在自己的浏览器中渲染</h1><p>请通过 QQ 卡片里的「在自己的浏览器中渲染」按钮打开专属链接。</p>', 'text/html; charset=utf-8')
+          return reply(200, '<!doctype html><meta charset="utf-8"><title>ShareMusic 自助渲染</title><style>body{font:16px system-ui;padding:32px;background:#101318;color:#eef}h1{font-weight:750}</style><h1>ShareMusic · Folia-Lite 浏览器渲染</h1><p>请通过 QQ 卡片里的「在自己的浏览器中渲染」按钮打开专属链接。页面使用完整的 Folia-Lite 原生界面。</p>', 'text/html; charset=utf-8')
         }
-        if (pathname === '/healthz') return json(res, 200, { ok: true, service: 'sharemusic-folia-self-render' })
+        if (pathname === '/healthz') return json(res, 200, { ok: true, service: 'sharemusic-folia-self-render', ui: 'folia-lite' })
         if (pathname === '/registerSW.js' || pathname === '/favicon.ico') { res.writeHead(204); res.end(); return }
-        if (pathname === '/app.js') return reply(200, appJs, MIME['.js'], 'public, max-age=300')
-        if (pathname === '/style.css') return reply(200, appCss, MIME['.css'], 'public, max-age=300')
+        if (pathname === '/__lite/shim.js') return reply(200, liteShim, MIME['.js'], 'public, max-age=300')
+        if (pathname === '/lite-bridge.js') return reply(200, liteBridge, MIME['.js'], 'public, max-age=300')
         const pageRoute = /^\/s\/([a-f0-9]{32,96})$/.exec(pathname)
         if (pageRoute) {
-          if (!options.shares.read(pageRoute[1])) return reply(404, '链接不存在或已过期', 'text/plain; charset=utf-8')
-          const html = pageHtml.replaceAll('__SHAREMUSIC_BASE_JSON__', JSON.stringify(basePath)).replaceAll('__SHAREMUSIC_TOKEN_JSON__', JSON.stringify(pageRoute[1]))
-          return reply(200, html, 'text/html; charset=utf-8')
+          const share = options.shares.read(pageRoute[1])
+          if (!share) return reply(404, '链接不存在或已过期', 'text/plain; charset=utf-8')
+          return reply(200, renderLitePage(pageRoute[1], share), 'text/html; charset=utf-8')
         }
         const apiRoute = /^\/api\/self-render\/([a-f0-9]{32,96})(\/audio)?$/.exec(pathname)
         if (apiRoute) {
@@ -104,7 +246,6 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
           if (apiRoute[2]) {
             try {
               const audio = await options.resolveAudio(share.song)
-              if (headOnly) { res.writeHead(302, { location: audio.url, 'cache-control': 'no-store' }); res.end(); return }
               res.writeHead(302, { location: audio.url, 'cache-control': 'no-store' })
               res.end()
               return
@@ -115,32 +256,35 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
           }
           const style = share.styles[0]?.mode ?? 'classic'
           const baseConfig = normalizeExportConfig({
-            lines: share.lyrics as any,
-            visualizerMode: style,
-            theme: DEFAULT_FOLIA_THEME,
+            lines: share.lyrics as any, visualizerMode: style, theme: DEFAULT_FOLIA_THEME,
             songMeta: { title: share.song.title, artist: share.song.artists?.map(artist => artist.name).filter(Boolean).join(' / ') || '', duration: Math.max(0, Number(share.song.durationMs) || 0) / 1000 },
-            seed: `${share.song.source}:${share.song.id}`,
-            coverUrl: share.coverDataUrl ?? null,
-            backgroundMode: 'theme',
+            seed: `${share.song.source}:${share.song.id}`, coverUrl: share.coverDataUrl ?? null, backgroundMode: 'theme',
           }, { origin: publicBase, modClients: [] })
-          res.setHeader('x-content-type-options', 'nosniff')
-          return json(res, 200, {
-            token: apiRoute[1],
-            expiresAt: share.expiresAt,
-            song: { title: share.song.title, artist: baseConfig.songMeta?.artist ?? '', durationMs: share.song.durationMs },
-            styles: share.styles,
-            config: baseConfig,
-            theme: DEFAULT_FOLIA_THEME,
-            backgrounds: ['obsidian', 'ocean', 'sunset', 'forest', 'paper'],
-          })
+          return json(res, 200, { token: apiRoute[1], expiresAt: share.expiresAt, song: { title: share.song.title, artist: baseConfig.songMeta?.artist ?? '', durationMs: share.song.durationMs }, styles: share.styles, config: baseConfig, theme: DEFAULT_FOLIA_THEME, ui: 'folia-lite' })
         }
-        const assets = /^\/assets\/(.+)$/.exec(pathname)
-        if (assets) {
-          const file = safeFile(runtimeAssets, assets[1])
+        if (pathname === '/__lite/snapshot') {
+          const cookie = String(req.headers.cookie || '')
+          const token = /(?:^|;\s*)lite_token=([a-f0-9]{32,96})/.exec(cookie)?.[1]
+          const share = token ? options.shares.read(token) : undefined
+          return share ? json(res, 200, buildLiteSnapshot(liteDefaults, share, modsNow())) : json(res, 401, { error: 'unauthorized' })
+        }
+        const modRoute = /^\/mods\/([^/]+)\/(.+)$/.exec(pathname)
+        if (modRoute) {
+          const mod = modsNow().find(item => item.id === decodeURIComponent(modRoute[1]))
+          if (!mod) return json(res, 404, { error: 'mod-not-found' })
+          const file = safeFile(mod.dirPath, modRoute[2])
           if (!file) return json(res, 403, { error: 'forbidden' })
-          let body: Buffer
-          try { body = fs.readFileSync(file) } catch { return json(res, 404, { error: 'not-found' }) }
-          return reply(200, body, MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'public, max-age=3600')
+          try {
+            const body = fs.readFileSync(file)
+            return reply(200, body, MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'no-cache')
+          } catch { return json(res, 404, { error: 'not-found' }) }
+        }
+        const assetRoute = /^\/assets\/(.+)$/.exec(pathname)
+        if (assetRoute) {
+          const file = safeFile(path.join(liteRoot, 'assets'), assetRoute[1])
+          if (!file) return json(res, 403, { error: 'forbidden' })
+          try { return reply(200, fs.readFileSync(file), MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'public, max-age=31536000, immutable') }
+          catch { return json(res, 404, { error: 'not-found' }) }
         }
         return json(res, 404, { error: 'not-found' })
       } catch (error) {
@@ -173,7 +317,7 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
   }
 }
 
-/** The background IDs exposed by the Lite-style floating panel. */
+/** Background presets retained for the optional export-payload diagnostic endpoint. */
 export const SELF_RENDER_BACKGROUNDS = ['obsidian', 'ocean', 'sunset', 'forest', 'paper'] as const
 
 export function selfRenderTheme(background: string, theme?: Partial<FoliaTheme>): FoliaTheme {

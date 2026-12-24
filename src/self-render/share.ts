@@ -12,6 +12,8 @@ export interface SelfRenderShare {
   lyrics: unknown[]
   styles: Array<{ mode: string; label: string }>
   coverDataUrl?: string
+  /** Cloud DualTheme (including wordColors) for the original Lite keyword highlight pipeline. */
+  theme?: { light: Record<string, unknown>; dark: Record<string, unknown> }
 }
 
 export interface SelfRenderShareInput {
@@ -19,6 +21,7 @@ export interface SelfRenderShareInput {
   lyrics: unknown[]
   styles: Array<{ mode: string; label: string }>
   cover?: Buffer
+  theme?: { light: Record<string, unknown>; dark: Record<string, unknown> }
 }
 
 export class SelfRenderShareStore {
@@ -52,6 +55,7 @@ export class SelfRenderShareStore {
       lyrics: input.lyrics,
       styles: input.styles,
       coverDataUrl,
+      ...(input.theme ? { theme: input.theme } : {}),
     }
     const target = path.join(this.dir, `${token}.json`)
     const pending = `${target}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`

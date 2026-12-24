@@ -169,7 +169,7 @@ async function main(): Promise<void> {
     artist: '南岸电台',
     album: '夜航手记',
     duration: 198,
-    source: 'qq',
+    source: 'netease',
     lyrics: [],
   }, options)
   assertPng(placeholder, 'placeholder')

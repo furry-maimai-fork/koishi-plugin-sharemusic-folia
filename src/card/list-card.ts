@@ -214,7 +214,7 @@ export async function buildCandidateListCardData(
   const firstSource = selected.find(song => text(song.source) || text(song.service) || text(song.platform))
   const platform = resolvePlatformSource(
     text(metadata.platform) || text(metadata.source) ||
-    text(firstSource?.source) || text(firstSource?.service) || text(firstSource?.platform) || 'qq',
+    text(firstSource?.source) || text(firstSource?.service) || text(firstSource?.platform) || 'netease',
   )
   const keyword = text(metadata.keyword) || text(metadata.searchTerm) || text(metadata.query) || '点歌搜索'
   const pageNumber = Number(metadata.page)

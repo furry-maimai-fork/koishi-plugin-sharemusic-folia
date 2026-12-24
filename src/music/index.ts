@@ -1,4 +1,4 @@
-/** Anonymous music layer entry point: Netease + QQ/Kugou search, streams, covers, metadata and Folia lyric lines. */
+/** NetEase-only music layer: search, streams, covers, metadata and Folia lyric lines. */
 
 export * from './types'
 export * from './errors'

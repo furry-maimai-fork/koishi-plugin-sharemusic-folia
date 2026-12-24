@@ -439,16 +439,14 @@ export class ShareMusicBotService {
       command: downloadFileCommand(flow.id, flow.version, option, quality.id),
       label: quality.id === 'lossless' ? '无损' : `${quality.label} ${quality.detail.split(' ')[0]}`,
     }))
-    const body = buildSelectionText({
+    let body = buildSelectionText({
       title: `下载 · ${song.title}`,
       description: `${artistTextOf(song)} · ${formatDuration(song.durationMs)} · 全部以文件发送，不占 Folia 生成次数`,
       columns: ['下载音质', '下载音质', '下载音质', '下载音质'],
-      rows: [
-        buttons,
-        [{ command: backCommand(flow.id, flow.version), label: '↩ 返回上一步' }, '', '', ''],
-      ],
+      rows: [buttons],
       hint: '点选音质只会填入指令，请再发送；无损以音源实际可用为准。',
     })
+    body += `\n\n${buildCommandInput(backCommand(flow.id, flow.version), '↩ 返回上一步')}`
     return sentMessageId(await session.send(h('markdown', body)))
   }
 
@@ -461,7 +459,11 @@ export class ShareMusicBotService {
         .filter(style => style.origin === 'builtin' && !style.mode.startsWith('mod:'))
         .map(style => ({ mode: style.mode, label: styleButtonLabel(style.label) }))
       if (!browserStyles.length) return undefined
-      return await this.deps.createSelfRenderLink({ song, lyrics: lyrics.lines, styles: browserStyles, cover })
+      const snapshot = flow.payload.themeSnapshot as ThemeSnapshot | undefined
+      const theme = snapshot?.theme?.light && snapshot?.theme?.dark
+        ? snapshot.theme as unknown as { light: Record<string, unknown>; dark: Record<string, unknown> }
+        : undefined
+      return await this.deps.createSelfRenderLink({ song, lyrics: lyrics.lines, styles: browserStyles, cover, theme })
     } catch (error) {
       this.deps.logger?.warn?.('self-render link creation failed', error)
       return undefined
@@ -477,7 +479,6 @@ export class ShareMusicBotService {
     for (let offset = 0; offset < buttons.length; offset += STYLE_GRID_COLUMNS) {
       rows.push(Array.from({ length: STYLE_GRID_COLUMNS }, (_, column) => buttons[offset + column] ?? ''))
     }
-    rows.push([{ command: backCommand(flow.id, flow.version), label: '↩ 返回上一步' }, '', '', ''])
     // The original ShareMusic lyric card is its own plain-image message. It has no buttons/state
     // and is never tracked for recall, so MD panels can be withdrawn without removing it.
     if (postLyricCard) await session.send(h.image(toPngDataUri(cardPng), { alt: 'ShareMusic 原版歌词卡（独立保留）' }))
@@ -488,7 +489,9 @@ export class ShareMusicBotService {
       hint: null,
     })
     const browserLink = await this.selfRenderLinkFor(flow, song, styles, cover)
-    if (browserLink) body += `\n\n[在自己的浏览器中渲染](${browserLink})`
+    const standaloneActions = [buildCommandInput(backCommand(flow.id, flow.version), '↩ 返回上一步')]
+    if (browserLink) standaloneActions.push(`[在自己的浏览器中渲染](${browserLink})`)
+    body += `\n\n${standaloneActions.join('\n\n')}`
     return sentMessageId(await session.send(h('markdown', body)))
   }
 
@@ -497,7 +500,7 @@ export class ShareMusicBotService {
     try {
       const { source, keyword } = parseSearchInput(rawInput, 'netease')
       if (!keyword) {
-        await session.send('/sharemusic 歌名（也可用 /sharemusic qq 歌名、/sharemusic 酷狗 歌名）')
+        await session.send('/sharemusic 歌名（仅支持网易云音乐）')
         return
       }
       const now = this.now()
@@ -505,7 +508,7 @@ export class ShareMusicBotService {
       const previous = this.store.getActiveFlow(scopeKey, now)
       const results = await this.music.search(source as 'netease', keyword, { limit: this.config.music.maxResults, timeoutMs: this.config.music.timeoutMs })
       if (!results.length) {
-        await session.send(`没有在第三方匿名音源找到「${keyword}」，换个关键词试试。`)
+        await session.send(`没有在网易云音乐找到「${keyword}」，换个关键词试试。`)
         return
       }
       const candidateCard = await this.withCardLoading(session, () => this.makeOrLoadCandidateCard(source, keyword, results))
@@ -564,7 +567,7 @@ export class ShareMusicBotService {
       const audio = await this.music.resolveAudio(song, { timeoutMs: this.config.music.timeoutMs })
       const audioElements = await this.prepareDirectAudio(session, song, audio)
       const splitNote = audioElements.length > 1 ? `；QQ 语音最长 5 分钟，已切成 ${audioElements.length} 段发送` : ''
-      await session.send(`直接点歌：${song.title} — ${artistTextOf(song)}（第三方匿名音源；不占用 Folia 生成次数${splitNote}）`)
+      await session.send(`直接点歌：${song.title} — ${artistTextOf(song)}（网易云音乐；不占用 Folia 生成次数${splitNote}）`)
       for (const element of audioElements) await session.send(element)
     } catch (error) {
       if (error instanceof FlowConflictError) {

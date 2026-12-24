@@ -19,7 +19,7 @@ export interface SongCardInput {
   durationText?: string
   /** PNG/JPEG/WebP/GIF/AVIF bytes, or a base64 data URL. Omit for the original placeholder artwork. */
   cover?: CoverInput
-  /** ShareMusic source id such as qq, netease, kugou, kugou_concept, kuwo, migu, bodian, 5sing, bilibili. */
+  /** NetEase is the only supported music source. */
   source?: string
   service?: string
   platform?: string

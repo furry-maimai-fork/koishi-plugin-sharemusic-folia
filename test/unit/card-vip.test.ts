@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildCandidateListCardData, renderCandidateListCardHtml } from '../../src/card/list-card'
-import { buildSongCardData } from '../../src/card/now-playing'
+import { buildSongCardData, musicPlatformIcon, musicPlatformName, resolvePlatformSource } from '../../src/card/now-playing'
 import { renderSongCardHtml } from '../../src/card/renderer'
 import { parseNeteaseSong } from '../../src/music/sources/netease'
 
 const cover = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+
+test('only NetEase remains as a music platform; legacy tags and labels normalize to it', () => {
+  for (const value of ['qq', 'kugou', 'kuwo', 'migu', 'bodian', '5sing', 'bilibili', '', 'netease']) {
+    assert.equal(resolvePlatformSource(value), 'netease')
+    assert.equal(musicPlatformName(value), '网易云音乐')
+    assert.equal(musicPlatformIcon(value), 'image/common/folia.svg')
+  }
+})
 
 test('Netease search rows mark fee 1 and 8 songs as VIP and leave free or album-purchase rows unmarked', () => {
   const raw = (fee: unknown, privilegeFee?: unknown) => ({

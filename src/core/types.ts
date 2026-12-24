@@ -1,6 +1,6 @@
 /** Shared state-machine and job types; no Koishi or renderer implementation lives here. */
 
-export type MusicSource = 'netease' | 'qq' | 'kugou'
+export type MusicSource = 'netease'
 
 export type FlowStage =
   | 'song'

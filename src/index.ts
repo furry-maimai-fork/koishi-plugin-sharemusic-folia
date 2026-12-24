@@ -36,7 +36,7 @@ export const inject = ['database'] as const
 export const usage = `
 ### ShareMusic × Folia
 
-- \`/sharemusic 歌名\`（别名 \`/点歌\`、\`/sm\`）：匿名搜索第三方音源；也可写 \`/sharemusic qq 歌名\`、\`/sharemusic 酷狗 歌名\`。
+- \`/sharemusic 歌名\`（别名 \`/点歌\`、\`/sm\`）：通过插件内置的网易云后端搜索；唯一音乐平台为网易云。
 - 搜索结果的原始候选列表由原版 ShareMusic 列表卡展示；下方 Markdown 表只列序号和「渲染视频」「直接播放」。按钮是 A 方案：**点选只填入指令，需要你再发送**；成功后撤回上一张机器人卡。
 - 选择歌曲后会发原版 ShareMusic 液态玻璃唱片图；选择样式后发真实 Folia 单帧预览。纯音乐直接拒绝。
 - 已接入内置运行时注册的全部可渲染样式与本地模组样式；选样式/看预览时可点「返回上一步」回到上一级，不扣次。
@@ -183,6 +183,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       pageDir: path.join(pluginRoot, 'assets', 'self-render'),
       shares,
       resolveAudio: song => music.resolveAudio(song, { timeoutMs: config.music.timeoutMs }),
+      getLiteMods: () => registry.getSnapshot().records
+        .filter(record => record.status === 'loaded' && Boolean(record.dirPath) && Boolean(record.clientRelative))
+        .map(record => ({
+          id: record.id,
+          name: record.name,
+          version: record.version,
+          author: record.author,
+          description: record.description,
+          clientRelative: record.clientRelative!,
+          dirPath: record.dirPath!,
+          hasMain: Boolean(record.manifest?.main),
+        })),
       log: message => logger.info(message),
     })
     logger.info('公网自助渲染已启动：监听 %s:%s，公网地址 %s', config.selfRender.host, config.selfRender.port, selfRenderHost.baseUrl)

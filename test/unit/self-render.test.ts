@@ -43,7 +43,7 @@ test('self-render share store round-trips unguessable links and expires old ones
   }
 })
 
-test('public self-render host serves one-song lyrics/styles, audio redirect, and the Lite-style page', async () => {
+test('public self-render host hydrates the original Folia Lite UI with this song, mods, spectrum and highlights', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smf-self-host-'))
   const port = await freePort()
   const store = new SelfRenderShareStore(dir, 600_000)
@@ -53,6 +53,7 @@ test('public self-render host serves one-song lyrics/styles, audio redirect, and
     pageDir: path.join(process.cwd(), 'assets', 'self-render'),
     shares: store,
     resolveAudio: async () => ({ url: 'https://cdn.example.test/song.mp3?token=abc' }),
+    getLiteMods: () => [{ id: 'candy', name: '糖果飞行', version: '1.2.3', author: 'host', description: '宿主模组', clientRelative: 'client.js', dirPath: os.tmpdir(), hasMain: false }],
   })
   try {
     const link = host.createLink(sampleShare())
@@ -61,9 +62,25 @@ test('public self-render host serves one-song lyrics/styles, audio redirect, and
     const page = await fetch(link)
     assert.equal(page.status, 200)
     const html = await page.text()
-    assert.match(html, /Folia Lite/)
+    assert.match(html, /<title>Folia-Lite<\/title>/)
     assert.ok(html.includes(token), 'page embeds its unguessable share token')
-    assert.ok(html.includes('/assets/modExport-'), 'page boots the real vendored Folia runtime')
+    assert.ok(html.includes('/__lite/shim.js') && html.includes('/lite-bridge.js'), 'page uses the original Lite shim plus browser bridge')
+    const init = /window\.__LITE_INIT=(\{.*?\});window\.__SHAREMUSIC_TOKEN__/.exec(html)
+    assert.ok(init, 'original Lite snapshot is injected')
+    const snapshot = JSON.parse(init[1]) as Record<string, any>
+    const state = JSON.parse(snapshot.state)
+    assert.equal(state.track.title, '浏览器的歌')
+    assert.equal(state.track.key, 'netease:42')
+    assert.equal(state.playing, false)
+    const lyric = JSON.parse(snapshot.lyric)
+    assert.equal(lyric.lines[0].s, 500)
+    assert.equal(lyric.lines[0].e, 3000)
+    assert.equal(lyric.lines[0].t, '第一句歌词')
+    assert.equal(JSON.parse(snapshot.mods)[0].name, '糖果飞行')
+    assert.equal(JSON.parse(snapshot.spectrum).enabled, true)
+    assert.equal(JSON.parse(snapshot.queue).entries[0].key, 'netease:42')
+    assert.equal((await fetch(`http://127.0.0.1:${port}/lite-bridge.js`)).status, 200)
+    assert.equal((await fetch(`http://127.0.0.1:${port}/__lite/shim.js`)).status, 200)
 
     const response = await fetch(`http://127.0.0.1:${port}/api/self-render/${token}`)
     assert.equal(response.status, 200)
@@ -72,29 +89,30 @@ test('public self-render host serves one-song lyrics/styles, audio redirect, and
     assert.equal(payload.config.visualizerMode, 'tilt')
     assert.equal(payload.config.lyricData.lines.length, 2)
     assert.deepEqual(payload.styles.map((style: any) => style.mode), ['tilt', 'classic'])
-    assert.deepEqual(payload.backgrounds, ['obsidian', 'ocean', 'sunset', 'forest', 'paper'])
+    assert.equal(payload.ui, 'folia-lite')
 
     const audio = await fetch(`http://127.0.0.1:${port}/api/self-render/${token}/audio`, { redirect: 'manual' })
     assert.equal(audio.status, 302)
     assert.equal(audio.headers.get('location'), 'https://cdn.example.test/song.mp3?token=abc')
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/self-render/${'0'.repeat(48)}`)).status, 404)
-    assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200)
+    const health = await (await fetch(`http://127.0.0.1:${port}/healthz`)).json() as any
+    assert.equal(health.ui, 'folia-lite')
   } finally {
     await host.close()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test('Lite-style control panel only exposes style and background controls', () => {
-  const html = fs.readFileSync(path.join(process.cwd(), 'assets', 'self-render', 'index.html'), 'utf-8')
-  const script = fs.readFileSync(path.join(process.cwd(), 'assets', 'self-render', 'app.js'), 'utf-8')
-  assert.match(html, /id="sr-fab"/)
-  assert.match(html, /这里只开放样式与背景/)
-  assert.match(html, /id="sr-styles"/)
-  assert.match(html, /id="sr-backgrounds"/)
-  assert.ok(!html.includes('id="sr-settings"'), 'no general settings tab is wired in')
-  assert.match(script, /pointerdown/)
-  assert.match(script, /sr-ui-visible/)
-  assert.ok(script.includes("$('sr-styles')") && script.includes("$('sr-backgrounds')"))
-  assert.ok(!/id="sr-[^"]*(volume|font|animation|account|playlist|lyric)/i.test(html), 'no other Lite settings surfaces are wired in')
+test('the real Lite build is vendored and the bridge exposes only lyric-animation and background settings', () => {
+  const dir = path.join(process.cwd(), 'assets', 'self-render', 'lite')
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf-8')
+  const bridge = fs.readFileSync(path.join(process.cwd(), 'assets', 'self-render', 'lite-bridge.js'), 'utf-8')
+  assert.match(html, /Folia-Lite/)
+  assert.ok(html.includes('./assets/index-iKSZFMgL.js'), 'uses the original Lite compiled frontend')
+  assert.match(bridge, /歌词样式/)
+  assert.match(bridge, /背景类型/)
+  for (const hidden of ["'封面'", "'AI'", "'歌词'", "'队列'", "'模组'", "'关于'"]) assert.ok(bridge.includes(hidden))
+  assert.match(bridge, /__foliaSpectrum/, 'feeds real analyser data into the original visualizers')
+  assert.match(bridge, /wordColors|themeCache|folia_lite_active_theme_v1/, 'hydrates the original keyword highlight theme cache')
+  assert.match(bridge, /FoliaNative\.control|native\.control/, 'drives real playback through the original native control hook')
 })

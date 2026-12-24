@@ -54,41 +54,19 @@ function formatCardTime(seconds: number): string {
 }
 
 const PLATFORM_ICONS = new Map<string, string>([
-  ['qq', 'image/platform/qq.svg'],
   ['netease', 'image/common/folia.svg'],
-  ['kugou', 'image/platform/kugou.png'],
-  ['kugou_concept', 'image/platform/kugou_concept.png'],
-  ['kuwo', 'image/platform/kuwo.svg'],
-  ['migu', 'image/platform/migu.png'],
-  ['bodian', 'image/platform/bodian.svg'],
-  ['5sing', 'image/platform/5sing.png'],
-  ['bilibili', 'image/platform/bilibili.jpg'],
 ])
 
 const PLATFORM_NAMES = new Map<string, string>([
-  ['qq', 'QQ 音乐'],
-  ['netease', '本地音乐'],
-  ['kugou', '酷狗'],
-  ['kugou_concept', '酷狗概念版'],
-  ['kuwo', '酷我'],
-  ['migu', '咪咕'],
-  ['bodian', '波点'],
-  ['5sing', '原创音乐基地'],
-  ['bilibili', '哔哩哔哩'],
+  ['netease', '网易云音乐'],
 ])
 
 const DEFAULT_ALIASES: Readonly<Record<string, readonly string[]>> = {
-  qq: ['qq', 'QQ'],
-  netease: ['本地音乐', 'netease', '本机音乐服务'],
-  kugou: ['kugou', '酷狗'],
-  kugou_concept: ['kugou_concept', '酷狗概念版', '概念版'],
-  kuwo: ['kuwo', '酷我'],
-  migu: ['migu', '咪咕'],
-  bodian: ['bodian', '波点'],
+  netease: ['netease', '网易云', '网易云音乐', '本地音乐', '本机音乐服务'],
 }
 
-export const musicPlatformIcon = (platform: string): string => PLATFORM_ICONS.get(platform) || ''
-export const musicPlatformName = (platform: string): string => PLATFORM_NAMES.get(platform) || platform || ''
+export const musicPlatformIcon = (_platform: string): string => PLATFORM_ICONS.get('netease') || ''
+export const musicPlatformName = (_platform: string): string => PLATFORM_NAMES.get('netease') || '网易云音乐'
 
 /** Upstream models/musicDuration.js parseDuration (seconds by default). */
 export function parseDuration(value: unknown, unit: 's' | 'ms' = 's'): number | undefined {
@@ -308,13 +286,9 @@ interface NormalizedSong {
 
 const nonEmpty = (value: unknown): string => typeof value === 'string' ? value.trim() : ''
 
-/** Normalize upstream known source ids and their baked-in aliases (e.g. QQ, 本机音乐服务). */
-export function resolvePlatformSource(value: string): string {
-  if (PLATFORM_ICONS.has(value)) return value
-  const alias = Object.entries(DEFAULT_ALIASES).find(([, names]) => names.includes(value))
-  if (alias) return alias[0]
-  const lower = value.toLowerCase()
-  return PLATFORM_ICONS.has(lower) ? lower : value
+/** Only NetEase is supported; legacy source tags from older cards normalize to it. */
+export function resolvePlatformSource(_value: string): string {
+  return 'netease'
 }
 
 function normalizeSongInput(song: SongCardInput): NormalizedSong {
@@ -363,7 +337,7 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
   if (!input || typeof input !== 'object') throw new TypeError('renderSongCard input must be a song metadata object')
   const normalized = normalizeSongInput(input)
   const cover: PreparedCover = prepareCover(input.cover)
-  const source = resolvePlatformSource(nonEmpty(input.platform) || normalized.source || 'qq')
+  const source = resolvePlatformSource(nonEmpty(input.platform) || normalized.source || 'netease')
 
   let rawLyrics = parseLyrics(normalized.lyrics)
   if (rawLyrics[0] === normalized.title) rawLyrics.shift()
@@ -453,11 +427,9 @@ export async function buildSongCardData(input: SongCardInput): Promise<SongCardV
   const theme = themeFromPalette()
   const materialIndex = 10
   const suffix = String(materialIndex).padStart(2, '0')
-  const rawSourceTag = nonEmpty(input.sourceTag) || DEFAULT_ALIASES[source]?.[0] || source || '音乐'
+  const rawSourceTag = nonEmpty(input.sourceTag) || DEFAULT_ALIASES[source]?.[0] || source || 'netease'
   const platformLabel = musicPlatformName(source)
-  const sourceTag = (/^[a-z0-9_\s-]+$/i.test(rawSourceTag) && (rawSourceTag.includes('_') || rawSourceTag.length > 7) && platformLabel && platformLabel !== source)
-    ? platformLabel
-    : (/^qq$/i.test(rawSourceTag) ? 'QQ' : rawSourceTag)
+  const sourceTag = platformLabel || rawSourceTag
   const sourceTagUnits = visualUnits(sourceTag)
   const sourceTagClass = sourceTagUnits > 5 ? 'player-source-multiline' : sourceTagUnits > 4 ? 'player-source-compact' : ''
 

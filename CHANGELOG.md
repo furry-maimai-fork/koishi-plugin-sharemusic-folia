@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-24
+
+- Replaced the hand-drawn browser self-render controls with the original Folia-Lite web frontend (vendored `assets/self-render/lite`, 1848 files). A browser bridge (`lite-bridge.js`) hydrates the native bridge snapshot per share with song/cover/translated lyrics and drives real `HTMLAudioElement` playback through `FoliaNative.control`, while preserving the original timeline UI. All original tabs/settings are hidden except the actual **歌词样式 / 动画** and **背景类型** rows and their own native pickers/parameter panels.
+- Browser self-render now supports host-loaded mods: loaded entries from the plugin `ModRegistry` are exposed through the Lite snapshot and their client files through `/mods/<id>/...`. Real-time audio spectrum is computed with WebAudio `AnalyserNode` and fed to the original `__foliaSpectrum` signal path. Cloud theme `wordColors` are passed in the original native theme cache for keyword highlighting.
+- Removed all non-NetEase music platform support: platform maps/aliases/icons and smoke fixtures for QQ Music/Kugou/Kuwo/Migu/Bodian/5sing/Bilibili are gone; cards and user text always resolve to `网易云音乐`, and only the NetEase music source remains.
+- Moved every `↩ 返回上一步` out of Markdown tables. Style selection now shows the complete grid only, then the standalone back button and browser link; download quality shows its four quality choices only and then a standalone back button.
+
 ## 0.5.0 — 2026-12-24
 
 - Restored the previous glass card art direction (liquid-glass layers, optical discs, reflections, cover art) while keeping VIP badges and loading lines. Card bitmaps are now captured primarily by bundled `@pixel.js/shotium@0.15.0` (Blink/Skia in-process, no V8, no Playwright page or `page.route` network interception). Shotium skips the old optical JS, so the original CSS disc/glass rendering is retained and a system-font override avoids ~17 MB font decoding for the screenshot. The warm Playwright path remains as automatic fallback (`SHAREMUSIC_CARD_BACKEND=playwright` forces it).

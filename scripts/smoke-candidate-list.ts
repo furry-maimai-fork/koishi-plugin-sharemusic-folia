@@ -208,16 +208,16 @@ async function main(): Promise<void> {
 
   // Verify the exact array call shape used by service.CandidateListCardRenderer + no-cover branch.
   const entries = [
-    { title: '晴空回信', artist: '白昼', album: '', durationMs: 203000, source: 'qq' },
-    { title: '月色慢车', artist: '晚星', album: '', durationMs: 0, source: 'qq' },
-    { title: '海盐苏打', artist: '夏至', album: '', durationMs: 224000, source: 'qq' },
+    { title: '晴空回信', artist: '白昼', album: '', durationMs: 203000, source: 'netease' },
+    { title: '月色慢车', artist: '晚星', album: '', durationMs: 0, source: 'netease' },
+    { title: '海盐苏打', artist: '夏至', album: '', durationMs: 224000, source: 'netease' },
   ]
   const noCover = await renderCandidateListCardWithInfo(entries, { backgroundId: 8, timeoutMs: 60_000 })
   assertCandidatePng(noCover, 'array-no-cover')
   if (noCover.info.coverCount !== 0 || noCover.info.hasCovers || noCover.info.candidateCount !== 3) {
     throw new Error('array-no-cover: no-cover branch was not exercised')
   }
-  if (noCover.info.platform !== 'qq' || noCover.info.keyword !== '点歌搜索' || noCover.data.pageClass !== 'music-list list-no-covers') {
+  if (noCover.info.platform !== 'netease' || noCover.info.keyword !== '点歌搜索' || noCover.data.pageClass !== 'music-list list-no-covers') {
     throw new Error('array-no-cover: array input metadata defaults are wrong')
   }
   if (noCover.data.duration[0] !== '3:23' || noCover.data.duration[1] !== '') throw new Error('array-no-cover: duration mapping is wrong')
@@ -232,15 +232,15 @@ async function main(): Promise<void> {
       title: '原始 Song 形状',
       artists: [{ name: '甲' }, { name: '乙' }],
       durationMs: 225000,
-      source: 'kugou',
+      source: 'netease',
       coverUrl: 'https://example.invalid/remote-cover.jpg',
     }],
     keyword: '形状校验',
   }, { backgroundId: 4 })
-  if (rawShape.zuozhe[0] !== '甲/乙' || rawShape.duration[0] !== '3:45' || rawShape.servicetype !== 'kugou' || rawShape.hasCovers) {
+  if (rawShape.zuozhe[0] !== '甲/乙' || rawShape.duration[0] !== '3:45' || rawShape.servicetype !== 'netease' || rawShape.hasCovers) {
     throw new Error('raw-shape: artists/duration/source/remote-cover guard mismatch')
   }
-  const onlySize = await getCandidateListCardSize({ songs: [{ title: '尺寸校验', artist: '测试', source: 'qq' }] }, { backgroundId: 13, timeoutMs: 60_000 })
+  const onlySize = await getCandidateListCardSize({ songs: [{ title: '尺寸校验', artist: '测试', source: 'netease' }] }, { backgroundId: 13, timeoutMs: 60_000 })
   if (onlySize.width !== sample.width) throw new Error('size helper returned inconsistent width')
 
   const report = {
