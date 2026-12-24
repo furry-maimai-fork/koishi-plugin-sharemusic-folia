@@ -64,6 +64,11 @@ export interface BotSessionLike {
     deleteMessage?: (channelId: string, messageId: string) => Promise<unknown>
     /** Raw Satori sendMessage: unlike session.send it rejects on adapter errors instead of swallowing them. */
     sendMessage?: (channelId: string, content: h[], referrer?: unknown, options?: unknown) => Promise<unknown>
+    /** QQ internal API exposed by adapter-qq-crack for its Markdown material library. */
+    internal?: {
+      getMediaImages?: (params?: { cursor?: string }) => Promise<unknown>
+      deleteMediaImage?: (imageId: string) => Promise<unknown>
+    }
   }
   send(content: h | string): Promise<unknown>
 }
@@ -371,7 +376,7 @@ export class ShareMusicBotService {
   }
 
   private async sendMarkdownElement(session: BotSessionLike, element: h): Promise<string | undefined> {
-    try {
+    const rawSend = async () => {
       if (String(session.platform ?? '').toLowerCase() === 'qq' && typeof session.bot?.sendMessage === 'function') {
         // Koishi's session.send catches adapter errors, logs [W] session and returns []. Calling the
         // bot directly lets us inspect the rejection; pass the same referrer/session options as session.send.
@@ -379,8 +384,30 @@ export class ShareMusicBotService {
         return sentMessageId(sent)
       }
       return sentMessageId(await session.send(element))
+    }
+    try {
+      // QQ keeps only 100 Markdown image materials per bot. The adapter's in-memory cleanup list
+      // is empty after a restart, so preflight the real server-side library and recycle old images.
+      if (String(session.platform ?? '').toLowerCase() === 'qq') await this.ensureQqMaterialCapacity(session)
+      return await rawSend()
     } catch (error) {
       if (!this.isQqMarkdownMediaUploadFailure(error)) throw error
+      if (this.qqMediaErrorCode(error) === '40035007') {
+        const removed = await this.reclaimQqMarkdownMaterials(session)
+        if (removed > 0) {
+          try {
+            return await rawSend()
+          } catch (retryError) {
+            if (!this.isQqMarkdownMediaUploadFailure(retryError)) throw retryError
+            return this.fallbackAfterQqMediaFailure(retryError)
+          }
+        }
+      }
+      return this.fallbackAfterQqMediaFailure(error)
+    }
+  }
+
+  private fallbackAfterQqMediaFailure(error: unknown): never {
       const responseData = (error as { response?: { data?: unknown } })?.response?.data
       let upstream = ''
       if (responseData !== undefined) {
@@ -389,6 +416,84 @@ export class ShareMusicBotService {
       const detail = `${error instanceof Error ? error.message : String(error)}${upstream ? ` / upstream=${upstream.slice(0, 300)}` : ''}`
       this.deps.logger?.warn?.(`QQ Markdown 内联图片上传失败（${detail}），本次动态回退为图片消息+Markdown操作消息`, error)
       throw new QqMarkdownMediaFallbackSignal()
+  }
+
+  private qqMediaErrorCode(error: unknown): string | undefined {
+    const queue: unknown[] = [error]
+    const seen = new Set<unknown>()
+    while (queue.length) {
+      const current = queue.shift()
+      if (!current || typeof current !== 'object' || seen.has(current)) continue
+      seen.add(current)
+      const value = current as { message?: unknown; errors?: unknown; cause?: unknown; response?: { data?: { code?: unknown; err_code?: unknown } } }
+      const code = String(value.response?.data?.err_code ?? value.response?.data?.code ?? '')
+      if (/^\d+$/.test(code)) return code
+      if (Array.isArray(value.errors)) queue.push(...value.errors)
+      if (value.cause) queue.push(value.cause)
+    }
+    return undefined
+  }
+
+  private async listQqMarkdownMaterials(session: BotSessionLike): Promise<{ items: Array<{ image_id?: string; created_at?: number }>; total: number }> {
+    const internal = session.bot?.internal
+    if (!internal || typeof internal.getMediaImages !== 'function') return { items: [], total: 0 }
+    const items: Array<{ image_id?: string; created_at?: number }> = []
+    let cursor: string | undefined
+    let total = 0
+    for (let page = 0; page < 20; page += 1) {
+      const response = await internal.getMediaImages(cursor ? { cursor } : {}) as { images?: unknown; next_cursor?: unknown; total?: unknown; data?: { images?: unknown; next_cursor?: unknown; total?: unknown } }
+      const payload = response?.data ?? response
+      const rows = Array.isArray(payload?.images) ? payload.images : []
+      for (const row of rows) {
+        if (row && typeof row === 'object') items.push(row as { image_id?: string; created_at?: number })
+      }
+      if (Number.isFinite(Number(payload?.total))) total = Number(payload.total)
+      const next = typeof payload?.next_cursor === 'string' ? payload.next_cursor : ''
+      if (!next || next === cursor || !rows.length) break
+      cursor = next
+    }
+    return { items, total: Math.max(total, items.length) }
+  }
+
+  /** Delete old server-side QQ Markdown materials, which is safe: already-sent messages own copies. */
+  private async reclaimQqMarkdownMaterials(session: BotSessionLike, target = 80, limit = 20): Promise<number> {
+    const internal = session.bot?.internal
+    if (!internal || typeof internal.deleteMediaImage !== 'function') return 0
+    try {
+      const { items, total } = await this.listQqMarkdownMaterials(session)
+      if (!items.length) return 0
+      const oldest = [...items]
+        .filter(item => typeof item.image_id === 'string' && item.image_id)
+        .sort((a, b) => Number(a.created_at ?? 0) - Number(b.created_at ?? 0))
+      const count = Math.min(limit, Math.max(1, total - target), oldest.length)
+      const picks = oldest.slice(0, count)
+      let removed = 0
+      for (let offset = 0; offset < picks.length; offset += 5) {
+        const batch = picks.slice(offset, offset + 5)
+        const results = await Promise.allSettled(batch.map(item => internal.deleteMediaImage!(item.image_id!)))
+        for (const result of results) {
+          if (result.status === 'fulfilled') { removed += 1; continue }
+          const code = this.qqMediaErrorCode(result.reason)
+          if (code === '40035008' || code === '40035009') removed += 1 // already deleted/expired: quota is free too
+          else this.deps.logger?.debug?.(`QQ 旧图片素材清理失败：${result.reason instanceof Error ? result.reason.message : String(result.reason)}`)
+        }
+      }
+      return removed
+    } catch (error) {
+      this.deps.logger?.debug?.(`QQ 图片素材配额预检失败：${error instanceof Error ? error.message : String(error)}`)
+      return 0
+    }
+  }
+
+  private async ensureQqMaterialCapacity(session: BotSessionLike): Promise<void> {
+    if (typeof session.bot?.internal?.getMediaImages !== 'function') return
+    try {
+      const { total } = await this.listQqMarkdownMaterials(session)
+      if (total < 95) return
+      const removed = await this.reclaimQqMarkdownMaterials(session)
+      if (removed > 0) this.deps.logger?.info?.(`QQ Markdown 素材库已用 ${total}/100，已清理 ${removed} 张旧素材（已发消息不受影响）`)
+    } catch (error) {
+      this.deps.logger?.debug?.(`QQ 图片素材配额预检失败：${error instanceof Error ? error.message : String(error)}`)
     }
   }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2 — 2026-12-24
+
+- Root cause from QQ's response: `code/err_code 40035007`, message `markdown image quota exceeded`. The bot's QQ Markdown image material library reached its 100-image limit; adapter-qq-crack's cleanup only knows images uploaded in the current process, so after a restart its cleanup list was empty and the Bad Request escaped.
+- Before sending a QQ inline Markdown card, the plugin now queries the real server-side material list via `bot.internal.getMediaImages`, and when usage is >=95 deletes the oldest server-side entries (up to 20) to bring it back below the cap. Already-sent messages own server copies, so removing old material links does not remove sent cards. On a live `40035007`, it also reclaims entries and retries the original combined card once. If quota cleanup is unavailable it still dynamically falls back to image + text-only Markdown without an uncaught error.
+- Added regression coverage for a full 100-image library: oldest 20 are deleted, one new image is uploaded, and the normal single combined Markdown card is sent.
+
 ## 0.8.1 — 2026-12-24
 
 - Fixed the v0.8.0 QQ fallback never firing. Koishi's `session.send()` catches adapter errors internally, logs `[W] session Error: Bad Request`, and resolves to `[]`, so awaiting it cannot enter a catch. The initial single-Markdown-card attempt now calls the bot's raw `sendMessage` with the same channel/referrer/session options; a rejected QQ media upload is then actually caught, logged with upstream response details, and the card is resent as ordinary image + text-only Markdown. Other errors still propagate unchanged. This was our integration bug; the HTTP 400 itself is the response from QQ's media-images prepare endpoint.

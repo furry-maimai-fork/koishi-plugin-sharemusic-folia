@@ -650,6 +650,46 @@ test('QQ card sending dynamically falls back to image + text Markdown only when 
   store.close()
 })
 
+test('QQ Markdown material quota is reclaimed from the real server-side list before upload, keeping the combined card', async () => {
+  const { service, store } = svc()
+  const session = new FakeSession()
+  let materials = Array.from({ length: 100 }, (_, index) => ({ image_id: `old-${index}`, created_at: 1_700_000_000_000 + index }))
+  const deleted: string[] = []
+  let uploads = 0
+  ;(session.bot as any).internal = {
+    getMediaImages: async () => ({ images: materials.map(item => ({ ...item })), next_cursor: '', total: materials.length }),
+    deleteMediaImage: async (id: string) => {
+      deleted.push(id)
+      materials = materials.filter(item => item.image_id !== id)
+      return {}
+    },
+  }
+  const rawSend = session.bot.sendMessage
+  session.bot.sendMessage = async (channel, content) => {
+    if (content[0]?.type === 'markdown' && JSON.stringify(content).includes('data:image/png')) {
+      if (materials.length >= 100) {
+        const error = new Error('Bad Request') as Error & { response?: { data?: unknown } }
+        error.response = { data: { message: 'markdown image quota exceeded', code: 40035007, err_code: 40035007 } }
+        throw error
+      }
+      uploads += 1
+      materials.push({ image_id: `new-${uploads}`, created_at: Date.now() })
+    }
+    return rawSend!.call(session.bot, channel, content)
+  }
+  await service.searchAndOffer(session, '晚风')
+  const flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  assert.equal(deleted.length, 20, 'oldest 20 materials are removed when the library is full')
+  assert.ok(deleted.includes('old-0') && !deleted.includes('old-99'), 'oldest first, newest retained')
+  assert.equal(materials.length, 81, '80 old remain plus the new upload')
+  assert.equal(uploads, 1)
+  assert.equal(session.sent.length, 2, 'only loading line and the original single combined Markdown card')
+  assert.equal((session.sent[1] as h).type, 'markdown')
+  assert.match(session.lastText(), /data:image\/png;base64/)
+  assert.equal(flow.cardMessageId, 'msg-2')
+  store.close()
+})
+
 test('unrelated QQ send errors do not trigger the media-upload fallback', async () => {
   class NetworkRejectingSession extends FakeSession {
     async send(content: h | string) {
