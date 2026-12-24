@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 — 2026-12-24
+
+- Fixed QQ card delivery failing with `Error: Bad Request` from adapter-qq-crack `prepareMediaImage`/`uploadMaterial`. QQ Markdown inline-image uploads were being rejected for valid candidate/preview PNGs. On QQ the plugin now sends the card bitmap as a normal image message and the controls as the following text-only Markdown message, avoiding the unstable `/v2/media-images/prepare` path entirely. Both message ids are stored together in `cardMessageId`; recall/back/next selection recalls every part. Other platforms keep the combined Markdown behavior.
+
 ## 0.7.0 — 2026-12-24
 
 - Fixed false VIP badges on freely playable `fee=8` tracks such as `520am（司凤版）` (id 3463322610, `fee=8`/`privilege.fee=8`, full standard/exhigh streams playable without membership). VIP is now set only for `fee=1` VIP-only tracks; fee 8 only gates some optional higher-quality streams and no longer marks the whole song/cover as VIP. Candidate/song cache keys already include the boolean state, so redrawing produces unbadged covers.

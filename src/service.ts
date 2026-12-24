@@ -346,6 +346,9 @@ export class ShareMusicBotService {
   }
 
   private async sendMarkdown(session: BotSessionLike, content: string, images: Array<{ png: Uint8Array | Buffer; alt: string }>): Promise<string | undefined> {
+    if (String(session.platform ?? '').toLowerCase() === 'qq') {
+      return this.sendSplitMarkdownImages(session, content, images, true)
+    }
     const children: h[] = [h.text(`${content.trimEnd()}\n\n`)]
     for (const image of images) {
       children.push(h.image(toPngDataUri(image.png), { alt: image.alt }))
@@ -356,11 +359,14 @@ export class ShareMusicBotService {
 
   private async recallMessage(session: BotSessionLike, messageId: string | null | undefined): Promise<void> {
     if (!messageId) return
-    try {
-      await session.bot?.deleteMessage?.(session.channelId ?? session.guildId ?? '', messageId)
-    } catch (error) {
-      // The flow was already invalidated by CAS. Failure to recall is non-fatal and never retries a selection.
-      this.deps.logger?.debug?.(`撤回消息失败：${error instanceof Error ? error.message : String(error)}`)
+    // A QQ fallback card is stored as "imageId,markdownId", so recall both parts.
+    for (const id of String(messageId).split(',').map(value => value.trim()).filter(Boolean)) {
+      try {
+        await session.bot?.deleteMessage?.(session.channelId ?? session.guildId ?? '', id)
+      } catch (error) {
+        // The flow was already invalidated by CAS. Failure to recall is non-fatal and never retries a selection.
+        this.deps.logger?.debug?.(`撤回消息失败：${error instanceof Error ? error.message : String(error)}`)
+      }
     }
   }
 
@@ -381,6 +387,9 @@ export class ShareMusicBotService {
 
   /** Put the original ShareMusic picture on top and the compact numeric action table below it. */
   private async sendImagesThenMarkdown(session: BotSessionLike, content: string, images: Array<{ png: Uint8Array | Buffer; alt: string }>): Promise<string | undefined> {
+    if (String(session.platform ?? '').toLowerCase() === 'qq') {
+      return this.sendSplitMarkdownImages(session, content, images, true)
+    }
     const children: h[] = []
     for (const image of images) {
       children.push(h.image(toPngDataUri(image.png), { alt: image.alt }))
@@ -388,6 +397,34 @@ export class ShareMusicBotService {
     }
     children.push(h.text(content.trimEnd()))
     return sentMessageId(await session.send(h('markdown', {}, ...children)))
+  }
+
+  /**
+   * QQ's Markdown inline-image path uploads through /v2/media-images/prepare, which has been
+   * intermittently rejecting otherwise valid PNG cards with HTTP 400 Bad Request. Send the
+   * bitmap as a normal image message and the controls as a text-only Markdown message instead.
+   * Both returned ids are packed into cardMessageId so back/next selection still recalls both.
+   */
+  private async sendSplitMarkdownImages(
+    session: BotSessionLike,
+    content: string,
+    images: Array<{ png: Uint8Array | Buffer; alt: string }>,
+    imagesFirst: boolean,
+  ): Promise<string | undefined> {
+    const ids: string[] = []
+    const sendImages = async () => {
+      for (const image of images) {
+        const id = sentMessageId(await session.send(h.image(toPngDataUri(image.png), { alt: image.alt })))
+        if (id) ids.push(id)
+      }
+    }
+    const sendText = async () => {
+      const id = sentMessageId(await session.send(h('markdown', content.trimEnd())))
+      if (id) ids.push(id)
+    }
+    if (imagesFirst) { await sendImages(); await sendText() }
+    else { await sendText(); await sendImages() }
+    return ids.length ? ids.join(',') : undefined
   }
 
   private candidateCardPathOf(source: string, keyword: string, results: Song[]): string {
