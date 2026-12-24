@@ -7,7 +7,7 @@ import { h } from 'koishi'
 import { createDefaultThemeSnapshot } from '../../src/theme'
 import { InstrumentalError, type LyricDocument, type MusicClient, type Song } from '../../src/music'
 import { StateStore } from '../../src/core/store'
-import { BUILTIN_STYLES, ShareMusicBotService, TRIAL_RENDER_SECONDS, styleButtonLabel, type BotSessionLike } from '../../src/service'
+import { BUILTIN_STYLES, QQ_VOICE_MAX_DURATION_MS, ShareMusicBotService, TRIAL_RENDER_SECONDS, shouldSendDirectAudioAsFile, styleButtonLabel, type BotSessionLike } from '../../src/service'
 import { resolveRuntimePaths, type Config } from '../../src/config'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
@@ -45,7 +45,7 @@ class FakeSession implements BotSessionLike {
   lastText(): string { return JSON.stringify(this.sent.at(-1)) }
 }
 
-function svc(overrides: { instrumental?: boolean; previewThrows?: boolean; modStyles?: number } = {}) {
+function svc(overrides: { instrumental?: boolean; previewThrows?: boolean; modStyles?: number; songDurationMs?: number; fetchImpl?: typeof fetch } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smf-service-'))
   config.dataDir = path.join(dir, 'data')
   const paths = resolveRuntimePaths(config, dir, process.cwd())
@@ -54,7 +54,10 @@ function svc(overrides: { instrumental?: boolean; previewThrows?: boolean; modSt
   const previewCalls: any[] = []
   const candidateCalls: any[] = []
   const music = {
-    async search() { searchCalls += 1; return [songA, songB] },
+    async search() {
+      searchCalls += 1
+      return [overrides.songDurationMs === undefined ? songA : { ...songA, durationMs: overrides.songDurationMs }, songB]
+    },
     async resolveMetadata(song: Song) { return song },
     async getLyrics(song: Song) {
       if (overrides.instrumental || song.id === songB.id) throw new InstrumentalError('explicit-marker', '纯音乐，请欣赏', { marker: '纯音乐' })
@@ -81,6 +84,7 @@ function svc(overrides: { instrumental?: boolean; previewThrows?: boolean; modSt
       ? { mode: 'mod:letterpress:press', label: '活字印刷 · press', origin: 'mod' as const, modId: 'letterpress' }
       : { mode: `mod:demo${index + 1}:stage`, label: `演示样式 ${index + 1}`, origin: 'mod' as const, modId: `demo${index + 1}` }),
     getModSources: () => ({ letterpress: '/tmp/letterpress' }),
+    fetch: overrides.fetchImpl,
   })
   return { service, store, paths, fake: { get searchCalls() { return searchCalls }, previewCalls, candidateCalls, get wakeCount() { return wakeCount } } }
 }
@@ -252,6 +256,41 @@ test('ordinary direct 点歌 branch recalls the search card, sends anonymous aud
   assert.equal(session.sent.length, sends + 1)
   assert.match(session.lastText(), /过期|已处理/)
   store.close()
+})
+
+test('direct 点歌 sends an over-5-minute QQ song as a downloadable MP3 file instead of an unsupported voice message', async () => {
+  const bytes = Buffer.from('ID3-fake-mp3-payload')
+  let downloaded = ''
+  const { service, store, fake } = svc({
+    songDurationMs: 325868,
+    fetchImpl: async (input) => {
+      downloaded = String(input)
+      return new Response(bytes, { status: 200 })
+    },
+  })
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  const flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  await service.playDirect(session, flow.id, flow.version, 1)
+  assert.equal(downloaded, 'https://cdn.example.test/song.mp3')
+  assert.equal(store.getFlow(flow.id)?.stage, 'expired')
+  const note = session.sent.at(-2) as string
+  assert.match(note, /QQ 语音最长 5 分钟，本曲以文件发送/)
+  const file = session.sent.at(-1) as h
+  assert.equal(file.type, 'file')
+  assert.equal(file.attrs.filename, '晚风与潮汐 - 沈遥.mp3')
+  assert.equal(file.attrs.src, `data:audio/mpeg;base64,${bytes.toString('base64')}`)
+  assert.equal(fake.previewCalls.length, 0)
+  assert.equal(store.countJobsByStatus('queued'), 0)
+  assert.equal(store.getQuotaUsage('qq:bot-1:group-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+  store.close()
+})
+
+test('direct-audio transport keeps short QQ tracks as voice and leaves non-QQ platforms on audio', () => {
+  assert.equal(shouldSendDirectAudioAsFile({ platform: 'qq' }, { durationMs: QQ_VOICE_MAX_DURATION_MS }), false)
+  assert.equal(shouldSendDirectAudioAsFile({ platform: 'qq' }, { durationMs: QQ_VOICE_MAX_DURATION_MS + 1 }), true)
+  assert.equal(shouldSendDirectAudioAsFile({ platform: 'qq' }, { durationMs: 0 }), true)
+  assert.equal(shouldSendDirectAudioAsFile({ platform: 'onebot' }, { durationMs: 325868 }), false)
 })
 
 test('返回上一级 works from style to reissued candidate list and from preview back to styles, without charging', async () => {

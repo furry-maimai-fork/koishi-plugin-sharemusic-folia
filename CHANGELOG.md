@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.18 — 2026-12-24
+
+- Fixed QQ direct-play failures (`Bad Request` / `40093013 上传音频时长超过限制`) for songs longer than QQ's 5-minute voice-message limit. On QQ, tracks over 5 minutes (or with unknown duration) now send the full MP3 as a downloadable file (`file_type=4`) through the adapter's chunked file upload; shorter tracks keep the voice-message path. No Folia quota is charged.
+
 ## 0.4.17 — 2026-12-25
 
 - Fixed Diorama (镜台) line-change camera cuts in offline renders. The export page now receives a stable per-song `seed`, so its 3D sequencer keeps one corridor instead of allocating a new far-away corridor on every lyric-state render. Consecutive lines now follow the same continuous SmoothDamp push-in/pan as the desktop player.

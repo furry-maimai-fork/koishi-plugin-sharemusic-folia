@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { h } from 'koishi'
 import type { Config, RuntimePaths } from './config'
 import { renderSongCard, type SongCardInput } from './card'
-import type { MusicClient, LyricDocument, Song } from './music'
+import type { MusicClient, LyricDocument, ResolvedAudio, Song } from './music'
 import { InstrumentalError, MusicError, TrialOnlyError } from './music'
 import type { ThemeLookup, ThemeSnapshot, ThemeBranch } from './theme'
 import { getThemeForMode } from './theme'
@@ -45,6 +45,7 @@ import {
 } from './ui/markdown'
 import { BUILTIN_STYLES as FOLIA_BUILTIN_STYLES } from './render/builtin-styles'
 import { afterImmediateConfirmation, capturePassiveReply } from './delivery/passive'
+import { QQ_FILE_HARD_LIMIT_BYTES } from './delivery/plan'
 
 export interface BotSessionLike {
   platform?: string
@@ -144,6 +145,24 @@ function artistTextOf(song: Song): string {
 
 function safeFileStem(value: string): string {
   return value.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/g, '').trim().slice(0, 70) || 'sharemusic-folia'
+}
+
+/** QQ 官方机器人语音条（含 MP3/WAV）最长 5 分钟；超长或时长未知时按普通文件发送完整音频。 */
+export const QQ_VOICE_MAX_DURATION_MS = 5 * 60 * 1000
+
+export function shouldSendDirectAudioAsFile(session: Pick<BotSessionLike, 'platform'>, song: Pick<Song, 'durationMs'>): boolean {
+  if (String(session.platform ?? '').toLowerCase() !== 'qq') return false
+  const durationMs = Number(song.durationMs)
+  return !Number.isFinite(durationMs) || durationMs <= 0 || durationMs > QQ_VOICE_MAX_DURATION_MS
+}
+
+function directAudioFilename(song: Song, audio: ResolvedAudio): string {
+  const declared = String(audio.format ?? '').trim().toLowerCase().replace(/^\./, '')
+  let extension = /^[a-z0-9]{1,5}$/.test(declared) ? declared : ''
+  if (!extension) {
+    try { extension = /\.([a-z0-9]{1,5})$/i.exec(new URL(audio.url).pathname)?.[1]?.toLowerCase() ?? '' } catch { /* fall through */ }
+  }
+  return `${safeFileStem(song.title ? `${song.title} - ${artistTextOf(song)}` : artistTextOf(song))}.${extension || 'mp3'}`
 }
 
 function stripKeywordColors(snapshot: ThemeSnapshot): ThemeSnapshot {
@@ -246,6 +265,24 @@ export class ShareMusicBotService {
       channelId: session.channelId ?? session.guildId ?? session.userId ?? 'unknown',
       userId: session.userId ?? 'unknown',
     })
+  }
+
+  private async directAudioFileDataUrl(audio: ResolvedAudio, filename: string): Promise<string> {
+    const response = await this.fetchImpl(audio.url, {
+      signal: AbortSignal.timeout(Math.max(30_000, this.config.music.timeoutMs)),
+      redirect: 'follow',
+    })
+    if (!response.ok) throw new Error(`音频下载失败（HTTP ${response.status}），无法转成文件发送`)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    if (!bytes.length) throw new Error('音源返回了空音频，无法发送')
+    if (bytes.length > QQ_FILE_HARD_LIMIT_BYTES) throw new Error('音频文件超过 QQ 200MB 文件上限，无法直接发送')
+    const extension = filename.split('.').pop()?.toLowerCase()
+    const mime = extension === 'wav' ? 'audio/wav'
+      : extension === 'ogg' ? 'audio/ogg'
+        : extension === 'flac' ? 'audio/flac'
+          : extension === 'm4a' ? 'audio/mp4'
+            : 'audio/mpeg'
+    return `data:${mime};base64,${bytes.toString('base64')}`
   }
 
   private userOf(session: BotSessionLike): string {
@@ -415,8 +452,13 @@ export class ShareMusicBotService {
         ? await this.music.resolveMetadata(selected, { timeoutMs: this.config.music.timeoutMs })
         : selected
       const audio = await this.music.resolveAudio(song, { timeoutMs: this.config.music.timeoutMs })
-      await session.send(`直接点歌：${song.title} — ${artistTextOf(song)}（第三方匿名音源；不占用 Folia 生成次数）`)
-      await session.send(h('audio', { src: audio.url }))
+      const sendAsFile = shouldSendDirectAudioAsFile(session, song)
+      const filename = sendAsFile ? directAudioFilename(song, audio) : ''
+      const audioElement = sendAsFile
+        ? h('file', { src: await this.directAudioFileDataUrl(audio, filename), filename })
+        : h('audio', { src: audio.url })
+      await session.send(`直接点歌：${song.title} — ${artistTextOf(song)}（第三方匿名音源；不占用 Folia 生成次数${sendAsFile ? '；QQ 语音最长 5 分钟，本曲以文件发送' : ''}）`)
+      await session.send(audioElement)
     } catch (error) {
       if (error instanceof FlowConflictError) {
         await session.send('这张点歌卡已过期或已处理过，不会重复点歌。')
