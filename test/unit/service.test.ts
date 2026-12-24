@@ -42,7 +42,11 @@ class FakeSession implements BotSessionLike {
   sent: Array<h | string> = []
   recalled: string[] = []
   events: string[] = []
-  bot = { deleteMessage: async (_channel: string, id: string) => { this.recalled.push(id); this.events.push(`recall:${id}`) } }
+  bot = {
+    deleteMessage: async (_channel: string, id: string) => { this.recalled.push(id); this.events.push(`recall:${id}`) },
+    // Real Satori bot.sendMessage rejects on adapter errors; FakeSession's public send is the same sink.
+    sendMessage: async (_channel: string, content: h[]) => this.send(content[0]),
+  }
   async send(content: h | string) { this.sent.push(content); const id = `msg-${this.sent.length}`; this.events.push(`send:${id}`); return [id] }
   lastText(): string { return JSON.stringify(this.sent.at(-1)) }
 }

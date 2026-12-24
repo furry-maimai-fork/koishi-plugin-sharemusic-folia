@@ -59,7 +59,12 @@ export interface BotSessionLike {
   channelId?: string
   userId?: string
   messageId?: string
-  bot?: { deleteMessage?: (channelId: string, messageId: string) => Promise<unknown> }
+  event?: { referrer?: unknown }
+  bot?: {
+    deleteMessage?: (channelId: string, messageId: string) => Promise<unknown>
+    /** Raw Satori sendMessage: unlike session.send it rejects on adapter errors instead of swallowing them. */
+    sendMessage?: (channelId: string, content: h[], referrer?: unknown, options?: unknown) => Promise<unknown>
+  }
   send(content: h | string): Promise<unknown>
 }
 
@@ -367,10 +372,21 @@ export class ShareMusicBotService {
 
   private async sendMarkdownElement(session: BotSessionLike, element: h): Promise<string | undefined> {
     try {
+      if (String(session.platform ?? '').toLowerCase() === 'qq' && typeof session.bot?.sendMessage === 'function') {
+        // Koishi's session.send catches adapter errors, logs [W] session and returns []. Calling the
+        // bot directly lets us inspect the rejection; pass the same referrer/session options as session.send.
+        const sent = await session.bot.sendMessage(session.channelId ?? session.guildId ?? '', [element], session.event?.referrer, { session })
+        return sentMessageId(sent)
+      }
       return sentMessageId(await session.send(element))
     } catch (error) {
       if (!this.isQqMarkdownMediaUploadFailure(error)) throw error
-      const detail = error instanceof Error ? `${error.message}` : String(error)
+      const responseData = (error as { response?: { data?: unknown } })?.response?.data
+      let upstream = ''
+      if (responseData !== undefined) {
+        try { upstream = typeof responseData === 'string' ? responseData : JSON.stringify(responseData) } catch { /* ignore */ }
+      }
+      const detail = `${error instanceof Error ? error.message : String(error)}${upstream ? ` / upstream=${upstream.slice(0, 300)}` : ''}`
       this.deps.logger?.warn?.(`QQ Markdown 内联图片上传失败（${detail}），本次动态回退为图片消息+Markdown操作消息`, error)
       throw new QqMarkdownMediaFallbackSignal()
     }

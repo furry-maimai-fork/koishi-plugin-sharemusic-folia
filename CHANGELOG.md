@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 — 2026-12-24
+
+- Fixed the v0.8.0 QQ fallback never firing. Koishi's `session.send()` catches adapter errors internally, logs `[W] session Error: Bad Request`, and resolves to `[]`, so awaiting it cannot enter a catch. The initial single-Markdown-card attempt now calls the bot's raw `sendMessage` with the same channel/referrer/session options; a rejected QQ media upload is then actually caught, logged with upstream response details, and the card is resent as ordinary image + text-only Markdown. Other errors still propagate unchanged. This was our integration bug; the HTTP 400 itself is the response from QQ's media-images prepare endpoint.
+
 ## 0.8.0 — 2026-12-24
 
 - QQ card sending now attempts the original single combined Markdown image card first and only dynamically falls back to ordinary image message + text-only Markdown controls when the error chain is from adapter-qq-crack `prepareMediaImage`/`uploadMaterial` (or its media-image error code). Unrelated errors are not retried; fallback still packs both ids for complete recall. Replaces 0.7.1's unconditional split.
