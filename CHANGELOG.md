@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 — 2026-12-24
+
+- Fixed browser self-render having no sound and no advancing timeline on the HTTPS public site. NetEase returns HTTP audio CDN URLs (blocked as mixed content on HTTPS), and Chromium also aborted its cross-origin range response. `/api/self-render/:token/audio` now fetches the signed stream over HTTPS and proxies the bytes plus `Range`/`206` metadata through the same public origin. The browser receives normal same-origin MP3 data, restoring real sound, current time, progress bar and lyric progression.
+- Cache-busted `/lite-bridge.js?v=0.6.2` and switched it to `no-store` so browsers that loaded the 0.6.0 script cannot keep the old rule that hid the transport bar for five minutes; the original playback bar/play button stays visible after refresh.
+
 ## 0.6.1 — 2026-12-24
 
 - Fixed missing Lite playback bar/play button on the browser self-render page. The chrome-pruning rule accidentally matched every `.lite-chrome-item`, which also includes the bottom transport overlay. Only the top-left back and top-right HUD buttons are hidden now; the original playback bar, play button, progress slider, artist/title and duration stay visible and drive the real browser audio.

@@ -52,7 +52,7 @@ test('public self-render host hydrates the original Folia Lite UI with this song
     runtimeDir: path.join(process.cwd(), 'vendor', 'folia-runtime', 'dist'),
     pageDir: path.join(process.cwd(), 'assets', 'self-render'),
     shares: store,
-    resolveAudio: async () => ({ url: 'https://cdn.example.test/song.mp3?token=abc' }),
+    resolveAudio: async () => ({ url: `data:audio/mpeg;base64,${Buffer.from('ID3fake-audio').toString('base64')}` }),
     getLiteMods: () => [{ id: 'candy', name: '糖果飞行', version: '1.2.3', author: 'host', description: '宿主模组', clientRelative: 'client.js', dirPath: os.tmpdir(), hasMain: false }],
   })
   try {
@@ -94,9 +94,10 @@ test('public self-render host hydrates the original Folia Lite UI with this song
     assert.deepEqual(payload.styles.map((style: any) => style.mode), ['tilt', 'classic'])
     assert.equal(payload.ui, 'folia-lite')
 
-    const audio = await fetch(`http://127.0.0.1:${port}/api/self-render/${token}/audio`, { redirect: 'manual' })
-    assert.equal(audio.status, 302)
-    assert.equal(audio.headers.get('location'), 'https://cdn.example.test/song.mp3?token=abc')
+    const audio = await fetch(`http://127.0.0.1:${port}/api/self-render/${token}/audio`)
+    assert.equal(audio.status, 200)
+    assert.match(audio.headers.get('content-type') ?? '', /^audio\/mpeg/)
+    assert.equal(Buffer.from(await audio.arrayBuffer()).toString(), 'ID3fake-audio')
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/self-render/${'0'.repeat(48)}`)).status, 404)
     const health = await (await fetch(`http://127.0.0.1:${port}/healthz`)).json() as any
     assert.equal(health.ui, 'folia-lite')

@@ -190,6 +190,7 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
   const liteShim = fs.readFileSync(path.join(liteRoot, 'shim.js'))
   const liteBridge = fs.readFileSync(path.join(options.pageDir, 'lite-bridge.js'))
   const log = options.log ?? (() => undefined)
+  const resolvedAudio = new Map<string, { url: string; retryAfter: number }>()
 
   function modsNow(): LiteHostMod[] {
     try { return options.getLiteMods?.() ?? [] } catch { return [] }
@@ -198,7 +199,7 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
     const snapshot = buildLiteSnapshot(liteDefaults, share, modsNow())
     const inject = `<base href="${basePath}/">`
       + `<script>window.__LITE_INIT=${JSON.stringify(snapshot).replace(/</g, '\\u003c')};window.__SHAREMUSIC_TOKEN__=${JSON.stringify(token)};window.__SHAREMUSIC_BASE__=${JSON.stringify(basePath)};</script>`
-      + '<script src="/__lite/shim.js"></script><script src="/lite-bridge.js"></script>'
+      + '<script src="/__lite/shim.js"></script><script src="/lite-bridge.js?v=0.6.2"></script>'
     const html = liteIndex.replace('<head>', `<head>${inject}`)
     return html
   }
@@ -234,7 +235,7 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
         if (pathname === '/healthz') return json(res, 200, { ok: true, service: 'sharemusic-folia-self-render', ui: 'folia-lite' })
         if (pathname === '/registerSW.js' || pathname === '/favicon.ico') { res.writeHead(204); res.end(); return }
         if (pathname === '/__lite/shim.js') return reply(200, liteShim, MIME['.js'], 'public, max-age=300')
-        if (pathname === '/lite-bridge.js') return reply(200, liteBridge, MIME['.js'], 'public, max-age=300')
+        if (pathname === '/lite-bridge.js') return reply(200, liteBridge, MIME['.js'], 'no-store')
         const pageRoute = /^\/s\/([a-f0-9]{32,96})$/.exec(pathname)
         if (pageRoute) {
           const share = options.shares.read(pageRoute[1])
@@ -247,13 +248,60 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
           if (!share) return json(res, 404, { error: 'expired', message: '分享链接不存在或已过期，请回 QQ 重新选择歌曲。' })
           if (apiRoute[2]) {
             try {
-              const audio = await options.resolveAudio(share.song)
-              res.writeHead(302, { location: audio.url, 'cache-control': 'no-store' })
-              res.end()
+              const cached = resolvedAudio.get(apiRoute[1])
+              const audio = cached && cached.retryAfter > Date.now()
+                ? { url: cached.url }
+                : await options.resolveAudio(share.song)
+              if (!cached || cached.url !== audio.url) {
+                // The provider signs URLs for a limited time; refresh early enough for a seek.
+                const expires = Number((audio as { expiresAt?: number }).expiresAt)
+                const retryAfter = Number.isFinite(expires) && expires > Date.now() + 60_000 ? expires - 30_000 : Date.now() + 5 * 60_000
+                resolvedAudio.set(apiRoute[1], { url: audio.url, retryAfter })
+              }
+              // NetEase's CDN returns http:// links (mixed content on an HTTPS page), and some
+              // browser media stacks abort its cross-origin range responses. Proxy the signed
+              // stream through this same-origin endpoint and forward Range requests ourselves.
+              const location = audio.url.replace(/^http:\/\//i, 'https://')
+              const upstreamHeaders: Record<string, string> = {}
+              if (typeof req.headers.range === 'string') upstreamHeaders.range = req.headers.range
+              const upstream = await fetch(location, { headers: upstreamHeaders, redirect: 'follow' })
+              if (!upstream.ok && upstream.status !== 206) {
+                log(`self-render audio upstream failed: HTTP ${upstream.status}`)
+                return json(res, 502, { error: 'audio-unavailable', message: '暂时无法获取这首歌的浏览器播放音频。' })
+              }
+              const passthrough: Record<string, string> = { 'cache-control': 'no-store', 'accept-ranges': 'bytes' }
+              for (const [from, to] of [['content-type', 'content-type'], ['content-length', 'content-length'], ['content-range', 'content-range']] as const) {
+                const value = upstream.headers.get(from)
+                if (value) passthrough[to] = value
+              }
+              res.writeHead(upstream.status, passthrough)
+              if (headOnly || !upstream.body) { res.end(); return }
+              const reader = upstream.body.getReader()
+              try {
+                while (!res.destroyed) {
+                  const { done, value } = await reader.read()
+                  if (done) break
+                  if (!value?.length) continue
+                  if (!res.write(value)) {
+                    // Backpressure is normal for a multi-megabyte MP3: wait for drain instead
+                    // of truncating the response while Content-Length still promises the rest.
+                    await new Promise<void>(resolve => {
+                      const done = () => { res.off('drain', done); res.off('close', done); resolve() }
+                      res.once('drain', done)
+                      res.once('close', done)
+                    })
+                  }
+                }
+              } finally {
+                await reader.cancel().catch(() => undefined)
+                if (!res.writableEnded) res.end()
+              }
               return
             } catch (error) {
               log(`self-render audio failed: ${error instanceof Error ? error.message : String(error)}`)
-              return json(res, 502, { error: 'audio-unavailable', message: '暂时无法获取这首歌的浏览器播放音频。' })
+              if (!res.headersSent) return json(res, 502, { error: 'audio-unavailable', message: '暂时无法获取这首歌的浏览器播放音频。' })
+              try { res.end() } catch { /* already closed */ }
+              return
             }
           }
           const style = share.styles[0]?.mode ?? 'classic'

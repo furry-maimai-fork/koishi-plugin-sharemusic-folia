@@ -13,7 +13,7 @@
   const native = window.FoliaNative
   if (!snap || !native) return
   const audio = new Audio(`${apiBase}/audio`)
-  audio.preload = 'auto'
+  audio.preload = 'metadata'
   audio.hidden = true
   audio.id = 'sr-audio'
   document.documentElement.appendChild(audio)
