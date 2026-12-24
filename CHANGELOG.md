@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 2026-12-24
+
+- Restored the previous glass card art direction (liquid-glass layers, optical discs, reflections, cover art) while keeping VIP badges and loading lines. Card bitmaps are now captured primarily by bundled `@pixel.js/shotium@0.15.0` (Blink/Skia in-process, no V8, no Playwright page or `page.route` network interception). Shotium skips the old optical JS, so the original CSS disc/glass rendering is retained and a system-font override avoids ~17 MB font decoding for the screenshot. The warm Playwright path remains as automatic fallback (`SHAREMUSIC_CARD_BACKEND=playwright` forces it).
+- Bundled the NetEase backend (`@neteasecloudmusicapienhanced/api@4.39.0`) and start it inside the plugin on `127.0.0.1` (automatic free port by default, or `music.backendPort`). Search, details, lyrics, cover/audio resolution, QR login, and render workers now use this loopback service; `music.ncmBaseUrl` is legacy-only when `music.embedded=false`.
+- Added opt-in public browser self-rendering. With `selfRender.enabled=true`, `selfRender.publicUrl` is required and `selfRender.host:port` is served. The style picker gets a bottom `在自己的浏览器中渲染` link; the public page runs the real Folia browser runtime with that song's lyrics, cover, and audio via an expiring unguessable token link (no QQ/Folia quota), plus play/pause and a seek bar. Tapping the picture reveals a floating settings button; the Lite-style bottom sheet exposes only **样式** (built-in visualizers) and **背景** (深空黑/深海蓝/暮色橘/森夜绿/雾纸白). No other Lite settings are connected.
+- New assets: `assets/self-render/index.html`, `style.css`, `app.js`; new modules: `src/music/embedded-backend.ts`, `src/self-render/share.ts`, `src/self-render/host.ts`.
+
 ## 0.4.20 — 2026-12-24
 
 - Added NetEase VIP recognition: song rows with `fee=1` or `fee=8` (top-level `fee`, or `privilege.fee` as a fallback) are marked VIP; free `fee=0` and album-purchase `fee=4` rows are not. Gold `VIP` badges now sit at the upper-right corner of every VIP cover: the candidate list hero cover, each matching mini track cover, and the selected-song lyric-card cover. Regular songs never get the badge, and VIP state participates in both card cache keys so old cached cards redraw.

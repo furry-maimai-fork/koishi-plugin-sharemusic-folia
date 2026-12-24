@@ -99,7 +99,8 @@ async function prepareCandidateCover(song: CandidateSongInput, _signal?: AbortSi
   try {
     const prepared = prepareCover(cover)
     if (prepared.kind !== 'embedded' || !prepared.buffer) return EMPTY_COVER_META
-    // The flat card no longer draws a CD or glass sheen, so skip FFmpeg optical analysis here.
+    // Shotium does not execute the optical sheen script; keep the CSS disc defaults and
+    // avoid spawning FFmpeg for every cover on the hot render path.
     return { src: prepared.dataUrl, isTransparent: false, cdStyle: '' }
   } catch {
     // One bad/local cover must not break the whole candidate list; upstream prepareListCovers

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>ShareMusic · 在自己的浏览器中渲染</title>
+  <link rel="stylesheet" href="/style.css">
+  <!--FOLIA_RUNTIME_HEAD-->
+</head>
+<body>
+  <div id="mod-export-root"></div>
+
+  <div id="sr-topbar">
+    <button id="sr-play" type="button" aria-label="播放或暂停">▶</button>
+    <div id="sr-song"><strong id="sr-title">正在准备…</strong><span id="sr-artist"></span></div>
+    <time id="sr-time">0:00 / 0:00</time>
+  </div>
+  <div id="sr-progress"><i id="sr-progress-fill"></i></div>
+
+  <div id="sr-gate" role="button" tabindex="0">
+    <div class="sr-gate-card">
+      <span class="sr-gate-icon">▶</span>
+      <strong id="sr-gate-title">正在加载 Folia 模板…</strong>
+      <small id="sr-gate-sub">加载完成后点这里播放；声音和画面都在你的浏览器里处理。</small>
+    </div>
+  </div>
+
+  <button id="sr-fab" type="button" aria-label="打开画面设置" title="样式与背景">⚙</button>
+
+  <section id="sr-panel" aria-label="Folia Lite 画面设置" hidden>
+    <div class="sr-sheet-handle"></div>
+    <header class="sr-panel-head">
+      <div><small>FOLIA LITE</small><h2>画面设置</h2></div>
+      <button id="sr-close" type="button" aria-label="关闭设置">×</button>
+    </header>
+    <p class="sr-panel-note">点画面任意处可显示或隐藏悬浮按钮。这里只开放样式与背景。</p>
+    <div class="sr-section">
+      <div class="sr-section-title"><span>样式</span><small>VISUALIZER</small></div>
+      <div id="sr-styles" class="sr-style-grid" role="radiogroup" aria-label="歌词样式"></div>
+    </div>
+    <div class="sr-section">
+      <div class="sr-section-title"><span>背景</span><small>BACKGROUND</small></div>
+      <div id="sr-backgrounds" class="sr-bg-row" role="radiogroup" aria-label="背景"></div>
+    </div>
+    <div id="sr-status" role="status" aria-live="polite"></div>
+  </section>
+
+  <script>
+    window.__SHAREMUSIC_TOKEN__ = __SHAREMUSIC_TOKEN_JSON__;
+    window.__SHAREMUSIC_BASE__ = __SHAREMUSIC_BASE_JSON__;
+  </script>
+  <script src="/app.js"></script>
+</body>
+</html>

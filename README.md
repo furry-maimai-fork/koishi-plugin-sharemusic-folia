@@ -4,7 +4,7 @@
 
 把点歌、歌词预览、逐帧渲染、MP4 交付和每日配额放进同一个 Koishi 插件。成片不是实时录屏，而是用真实 Folia visualizer 按歌曲时间离线渲染，再由 FFmpeg 编码为 H.264 + AAC。
 
-当前版本：**0.4.20**。
+当前版本：**0.5.0**。
 
 ## 功能
 
@@ -19,7 +19,9 @@
 - **真实封面传入可视化**：Worker 下载封面并转成经 MIME/大小校验的 `data:image` URL，经重建的 Folia 导出页转发给 visualizer；Monet、Pendolo、Cappella 等使用封面的样式不再拿到空封面。全曲、试渲染与自定义时间轴均生效。
 - **封面即封面的歌词卡**：已删除全部唱片框、光盘、炫光与中心环资源，也删除从封面像素提取调色再给歌词上色的原逻辑。歌词卡左侧现在直接显示一整张方形封面图（`object-fit: cover`），配色只来自本插件固定主题与云缓存关键词色。
 - **真实示例预览**：不再使用 GIF。19个内置样式各带一张真实 Folia 渲染的960×540示例 PNG，直接内置在 `assets/previews/`；示例内容固定为自写主歌词、底部英文翻译，以及上游 `VisualizerHarmonyOverlay` 根据结构化 `backgroundVocals` 与歌曲时间渲染的独立和声歌词轴（不再用括号把和声硬塞进翻译）。本地 mod 首次启动只渲染这一张固定示例并缓存到 `artifacts/previews/modules/`；同一内容摘要不再渲染，模组变更后才重渲，不再拿用户真实歌词逐次生成。预览确认面板显示该示例图，不计次。
-- **简约卡片、渲染加速与加载提示**：候选列表卡、已选歌词卡和 Folia 预览出图前先发送「加载中…」，渲染结束后（成功或失败）立即撤回。卡片改为不透明浅色平面样式，去掉毛玻璃、背景模糊、反光边缘和装饰光盘等重效果，并改用系统字体；候选卡不再为已隐藏的光盘做 FFmpeg 封面光学分析。出图改走仅监听本机的临时 HTTP 静态资源服务，并复用一个按设备像素比预热的页面，避开 `page.route` 请求拦截每次约 2 秒的额外开销。本机实测热态候选列表卡约 0.8–1.0 秒、已选歌词卡约 0.6 秒（此前约 5.7 秒 / 4.8 秒）；首次出图仍需启动浏览器和预热页面，空闲180秒或插件卸载时关闭，已命中磁盘缓存的卡片直接复用。
+- **恢复玻璃质感 + Shotium 截图**：候选列表卡与选歌歌词卡恢复之前的液态玻璃、透明叠层、反光描边和光盘质感；出图默认改用内置的 `@pixel.js/shotium`（裁剪自 Chromium 的 Blink/Skia，不执行 JS、无需启动浏览器页面）。Shotium 不运行原模板的光学装饰脚本，原样保留 CSS 的玻璃/光盘效果，并以同字号的系统字体 CSS 回退避开约 17 MB 内嵌字体的解码等待。旧暖 Chromium 后端保留为自动降级，也可用环境变量 `SHAREMUSIC_CARD_BACKEND=playwright` 强制。候选列表卡、已选歌词卡和 Folia 预览出图前仍会先发「加载中…」，结束后无论成功失败都立即撤回；命中磁盘卡片缓存仍直接复用。
+- **内置网易云后端**：插件内置 `@neteasecloudmusicapienhanced/api@4.39.0` 并在自己进程里启动仅监听 `127.0.0.1` 的 API 服务（默认自动选空闲端口，可用 `music.backendPort` 固定）；搜索、详情、歌词、封面、取流、扫码登录和渲染 Worker 全部走这个内置服务，不再需要另行运行 `D:\server\api-enhanced` 或填写外部 `ncmBaseUrl`。仍可在配置把 `music.embedded` 设为 `false` 以兼容旧外部服务。
+- **在自己的浏览器中渲染**：`selfRender.enabled=true` 时必须填写用户可访问的 `selfRender.publicUrl`，并配置监听 `selfRender.port`（默认 `3210`）。选歌后的样式选择卡底部会多出「在自己的浏览器中渲染」链接；打开后由真正的 Folia 导出运行时在用户浏览器里播放歌词与音频（音频和歌词只通过带随机令牌的有效期链接提供，不占 QQ/Folia 配额）。点画面任意处出现悬浮设置按钮，面板只接 **样式** 和 **背景** 两项，其他 Lite 设置没有接入；背景提供深空黑、深海蓝、暮色橘、森夜绿、雾纸白五种。
 - **免费试渲染5秒**：自动选在真实歌词换句附近（有前奏铺垫、换句和新句推进），不再固定从开头静音/无歌词处开始；音频、频谱与视频共用同一歌曲时间偏移。不检查每日次数、不写扣费账本、不读写全曲缓存，完成后照常交付。
 - **自定义时间轴**：预览面板「自定义」填入可直接编辑的 `smrange <flowId> <version> 00:00-00:60`，替换区间后发送即可按秒数裁剪画面与音轨；正常计入一次生成，越界不扣次，片段不读写全曲缓存。
 - **内容寻址缓存**：歌曲、歌词、主题、样式、模组和编码参数一致时复用完整成片；试渲染永远绕过完整成片缓存。
@@ -31,10 +33,11 @@
 
 ## 输入范围
 
-插件只访问两种外部服务：
+插件默认不再连接任何单独部署的本机音乐 API：
 
-1. 自建本机音乐 API，默认 `http://localhost:3000`，由 `music.ncmBaseUrl` 配置；负责搜索、歌曲详情、歌词、封面、音频取流和管理员扫码登录。
+1. 内置网易云后端 `@neteasecloudmusicapienhanced/api@4.39.0` 在插件进程内启动，只监听本机回环端口；负责搜索、歌曲详情、歌词、封面、音频取流和管理员扫码登录。它再向网易云上游取数据。`music.embedded=false` 时才退回旧的 `music.ncmBaseUrl` 外部 API。
 2. Folia 云主题，默认 `https://api.folia-ce.cn`，由 `theme.cloudBaseUrl` 配置；可关闭。
+3. 开启 `selfRender.enabled` 后额外启动自助渲染 HTTP 服务（`selfRender.host:port`），供用户的浏览器访问 `selfRender.publicUrl`；不会向公网暴露内置网易云后端端口。
 
 QQ／酷狗 Meting、公共匿名音源兜底和内置网易云图标/品牌露出已经移除。卡片使用 Folia 标记与中性的「本地音乐」名称。
 
@@ -109,7 +112,8 @@ npm run build
 | 配置 | 默认 | 说明 |
 | --- | --- | --- |
 | `dataDir` | 空 | 数据目录；空时使用 `<Koishi baseDir>/data/sharemusic-folia` |
-| `music.ncmBaseUrl` | `http://localhost:3000` | 自建本机音乐 API 基址 |
+| `music.embedded` / `music.backendPort` | `true` / `0` | 是否内置并自动启动网易云 API；回环端口，`0` 为自动选空闲端口 |
+| `music.ncmBaseUrl` | `http://localhost:3000` | 仅 `music.embedded=false` 时兼容旧外部音乐 API 的基址 |
 | `music.timeoutMs` / `music.maxResults` | `15000` / `5` | 请求超时、搜索候选数（1–10） |
 | `music.maxRetries` / `music.retryDelayMs` | `1` / `600` | 幂等请求的短暂网络重试与基础退避 |
 | `theme.enabled` / `theme.cloudBaseUrl` | `true` / `https://api.folia-ce.cn` | Folia 云主题开关与地址 |
@@ -128,6 +132,9 @@ npm run build
 | `limits.dailyPerUser` / `limits.timezone` | `3` / `Asia/Shanghai` | 每人每日全曲次数与重置时区 |
 | `limits.ownerBypass` / `limits.adminAuthority` | `false` / `5` | 主人免扣与管理权限 |
 | `qq.recallPrevious` / `qq.cardTtlMs` | `true` / `600000` | 撤回旧步骤卡、卡片有效期 |
+| `selfRender.enabled` / `selfRender.publicUrl` | `false` / 空 | 是否开放浏览器自助渲染；开启后公网地址必填（如 `https://music.example.com`） |
+| `selfRender.port` / `selfRender.host` | `3210` / `0.0.0.0` | 自助渲染服务监听端口与地址；需在防火墙/路由器放行并指向公网地址 |
+| `selfRender.linkTtlMs` | `86400000` | 单曲自助渲染链接有效期 |
 
 ## 数据与持久化
 

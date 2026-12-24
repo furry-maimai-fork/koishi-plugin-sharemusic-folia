@@ -9,18 +9,20 @@ import { InstrumentalError, type LyricDocument, type MusicClient, type Song } fr
 import { StateStore } from '../../src/core/store'
 import { BUILTIN_STYLES, QQ_VOICE_MAX_DURATION_MS, ShareMusicBotService, TRIAL_RENDER_SECONDS, shouldSplitDirectAudio, styleButtonLabel, type BotSessionLike } from '../../src/service'
 import { resolveRuntimePaths, type Config } from '../../src/config'
+import type { SelfRenderShareInput } from '../../src/self-render/share'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
 const NOW = Date.UTC(2026, 11, 22, 16, 30)
 
 const config: Config = {
-  dataDir: '', music: { ncmBaseUrl: 'http://localhost:3000', timeoutMs: 1000, maxResults: 5, maxRetries: 2, retryDelayMs: 600 },
+  dataDir: '', music: { embedded: true, backendPort: 0, ncmBaseUrl: 'http://localhost:3000', timeoutMs: 1000, maxResults: 5, maxRetries: 2, retryDelayMs: 600 },
   theme: { enabled: true, cloudBaseUrl: 'https://api.folia-ce.cn', preferMode: 'dark', keywordColoring: true, timeoutMs: 1000 },
   mods: { directory: '', autoWatch: false },
   render: { runtimeDir: '', browserPath: '', ffmpegPath: 'ffmpeg', style: 'tilt', width: 1280, height: 720, fps: 30, maxConcurrent: 1, backend: 'webgpu', background: 'theme', preset: 'veryfast', crf: 24, audioBitrateKbps: 128, timeoutMs: 600000 },
   queue: { capacity: 20, perUserPending: 2, maxAttempts: 2, leaseMs: 30000, pollMs: 400 },
   limits: { dailyPerUser: 3, timezone: 'Asia/Shanghai', ownerBypass: false, adminAuthority: 5 },
   qq: { recallPrevious: true, cardTtlMs: 600000 },
+  selfRender: { enabled: false, publicUrl: '', port: 3210, host: '0.0.0.0', linkTtlMs: 86400000 },
 }
 
 const songA: Song = { source: 'netease', id: '100', title: '晚风与潮汐', artists: [{ name: '沈遥' }], durationMs: 253000, coverUrl: undefined }
@@ -55,6 +57,7 @@ function svc(overrides: {
   modStyles?: number
   songDurationMs?: number
   vip?: boolean
+  selfRenderLink?: (input: SelfRenderShareInput) => string
   fetchImpl?: typeof fetch
   audioResult?: (song: Song, options: any) => any
   splitAudioForVoice?: (input: { input: Buffer; inputFormat?: string; ffmpegPath?: string; tempDir: string; segmentSeconds?: number }) => Promise<Buffer[]>
@@ -106,6 +109,7 @@ function svc(overrides: {
       ? { mode: 'mod:letterpress:press', label: '活字印刷 · press', origin: 'mod' as const, modId: 'letterpress' }
       : { mode: `mod:demo${index + 1}:stage`, label: `演示样式 ${index + 1}`, origin: 'mod' as const, modId: `demo${index + 1}` }),
     getModSources: () => ({ letterpress: '/tmp/letterpress' }),
+    createSelfRenderLink: overrides.selfRenderLink,
     fetch: overrides.fetchImpl,
     splitAudioForVoice: overrides.splitAudioForVoice,
   })
@@ -309,6 +313,37 @@ test('VIP metadata from search reaches both candidate-list and selected-song car
   await service.pick(session, flow.id, flow.version, 1)
   assert.equal(fake.cardCalls.length, 1)
   assert.equal(fake.cardCalls[0].vip, true)
+  store.close()
+})
+
+test('public self-render adds a browser-open button under the style picker and shares only built-in styles', async () => {
+  let shared: SelfRenderShareInput | undefined
+  const { service, store } = svc({
+    selfRenderLink: input => { shared = input; return 'https://music.example.test/s/deadbeef' },
+  })
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  assert.ok(!session.lastText().includes('在自己的浏览器中渲染'), 'the button appears on the render/style picker, not the first search card')
+  await service.pick(session, flow.id, flow.version, '1')
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'style')
+  const text = session.lastText()
+  assert.ok(text.includes('[在自己的浏览器中渲染](https://music.example.test/s/deadbeef)'))
+  assert.ok(text.indexOf('smback') < text.indexOf('在自己的浏览器中渲染'), 'browser button sits below the whole style table including back')
+  assert.equal(shared?.song.id, '100')
+  assert.equal(shared?.lyrics.length, 3)
+  assert.ok(shared?.styles.length === BUILTIN_STYLES.length && shared.styles.every(style => !style.mode.startsWith('mod:')))
+  store.close()
+})
+
+test('self-render button stays hidden when the public service is not configured', async () => {
+  const { service, store } = svc()
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  const flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  await service.pick(session, flow.id, flow.version, '1')
+  assert.ok(!session.lastText().includes('在自己的浏览器中渲染'))
   store.close()
 })
 

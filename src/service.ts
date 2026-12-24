@@ -50,6 +50,7 @@ import { afterImmediateConfirmation, capturePassiveReply } from './delivery/pass
 import { QQ_FILE_HARD_LIMIT_BYTES } from './delivery/plan'
 import { splitAudioForVoice as defaultSplitAudioForVoice } from './delivery/audio-split'
 import { AUDIO_DOWNLOAD_QUALITIES, findAudioDownloadQuality, type AudioDownloadQuality } from './music/audio-quality'
+import type { SelfRenderShareInput } from './self-render/share'
 
 export interface BotSessionLike {
   platform?: string
@@ -121,6 +122,8 @@ export interface BotServiceDeps {
   splitAudioForVoice?: typeof defaultSplitAudioForVoice
   wakeScheduler?: () => void
   onJobCreated?: (job: JobRecord) => void
+  /** Enabled only when the public browser self-render service is configured. */
+  createSelfRenderLink?: (input: SelfRenderShareInput) => string | Promise<string>
   logger?: ServiceLogger
   random?: () => number
   now?: () => number
@@ -449,7 +452,23 @@ export class ShareMusicBotService {
     return sentMessageId(await session.send(h('markdown', body)))
   }
 
-  private async sendStyleSelection(session: BotSessionLike, flow: FlowRecord, song: Song, styles: StyleOption[], cardPng: Buffer, postLyricCard = false): Promise<string | undefined> {
+  private async selfRenderLinkFor(flow: FlowRecord, song: Song, styles: StyleOption[], cover?: Buffer): Promise<string | undefined> {
+    if (!this.deps.createSelfRenderLink) return undefined
+    try {
+      const lyrics = flow.payload.lyrics as LyricDocument | undefined
+      if (!Array.isArray(lyrics?.lines) || !lyrics.lines.length) return undefined
+      const browserStyles = styles
+        .filter(style => style.origin === 'builtin' && !style.mode.startsWith('mod:'))
+        .map(style => ({ mode: style.mode, label: styleButtonLabel(style.label) }))
+      if (!browserStyles.length) return undefined
+      return await this.deps.createSelfRenderLink({ song, lyrics: lyrics.lines, styles: browserStyles, cover })
+    } catch (error) {
+      this.deps.logger?.warn?.('self-render link creation failed', error)
+      return undefined
+    }
+  }
+
+  private async sendStyleSelection(session: BotSessionLike, flow: FlowRecord, song: Song, styles: StyleOption[], cardPng: Buffer, postLyricCard = false, cover?: Buffer): Promise<string | undefined> {
     const buttons = styles.map((style, index) => {
       return { command: optionCommand(flow.id, flow.version, index + 1), label: styleButtonLabel(style.label) }
     })
@@ -462,12 +481,14 @@ export class ShareMusicBotService {
     // The original ShareMusic lyric card is its own plain-image message. It has no buttons/state
     // and is never tracked for recall, so MD panels can be withdrawn without removing it.
     if (postLyricCard) await session.send(h.image(toPngDataUri(cardPng), { alt: 'ShareMusic 原版歌词卡（独立保留）' }))
-    const body = buildSelectionText({
+    let body = buildSelectionText({
       title: `已选歌曲 · ${song.title}`,
       columns: ['样式', '样式', '样式', '样式'],
       rows: rows as any,
       hint: null,
     })
+    const browserLink = await this.selfRenderLinkFor(flow, song, styles, cover)
+    if (browserLink) body += `\n\n[在自己的浏览器中渲染](${browserLink})`
     return sentMessageId(await session.send(h('markdown', body)))
   }
 
@@ -831,7 +852,7 @@ export class ShareMusicBotService {
         now: this.now(),
         ttlMs: this.config.qq.cardTtlMs,
       })
-      const sent = await this.sendStyleSelection(session, ready, prepared.song, prepared.styles, prepared.cardPng, true)
+      const sent = await this.sendStyleSelection(session, ready, prepared.song, prepared.styles, prepared.cardPng, true, prepared.cover)
       if (sent) this.store.setFlowCard(flow.id, sent, this.now())
     } catch (error) {
       await this.expireAfterError(session, flow.id, picked.version, { pending: null, error: error instanceof Error ? error.message : String(error) })

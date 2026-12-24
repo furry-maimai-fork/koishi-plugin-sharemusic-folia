@@ -11,6 +11,9 @@ import { buildGenerationFailureNotice } from './core/failure-notice'
 import { scopeKeyOf } from './core/selection'
 import { afterImmediateConfirmation, capturePassiveReply, clonePassiveReply, passiveReplyUsable, revivePassiveReply, type PassiveReplySession } from './delivery/passive'
 import { createMusicClient } from './music'
+import { startEmbeddedNeteaseBackend, type EmbeddedNeteaseBackend } from './music/embedded-backend'
+import { startSelfRenderHost, type SelfRenderHost } from './self-render/host'
+import { SelfRenderShareStore } from './self-render/share'
 import { createThemeLookup, type ThemeSnapshot } from './theme'
 import { createModRegistry, type ModRegistry, type ModRecord } from './mods'
 import { WorkerPoolExecutor } from './render/worker-executor'
@@ -132,6 +135,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     logger.warn('模组初始扫描失败，仍可渲染内置样式：%s', error instanceof Error ? error.message : String(error))
   }
 
+  // The enhanced NetEase API is now part of the plugin. It listens only on loopback and is the
+  // single music backend used by the service, login flow, and render workers.
+  let embeddedNetease: EmbeddedNeteaseBackend | undefined
+  if (config.music.embedded !== false) {
+    embeddedNetease = await startEmbeddedNeteaseBackend({ port: config.music.backendPort })
+    config = {
+      ...config,
+      music: { ...config.music, ncmBaseUrl: embeddedNetease.baseUrl, backendPort: embeddedNetease.port },
+    }
+    logger.info('内置网易云后端已启动：%s', embeddedNetease.baseUrl)
+  }
+
   const neteaseAuth = new NeteaseAdminAuth({
     baseUrl: config.music.ncmBaseUrl,
     filePath: path.join(paths.dataDir, 'auth', 'netease.json'),
@@ -149,6 +164,29 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     baseUrl: config.theme.cloudBaseUrl,
     timeoutMs: config.theme.timeoutMs,
   })
+  let selfRenderHost: SelfRenderHost | undefined
+  if (config.selfRender?.enabled) {
+    const publicUrl = String(config.selfRender.publicUrl ?? '').trim()
+    if (!publicUrl) throw new Error('已开启公网自助渲染，但未填写 selfRender.publicUrl（用户可访问的公网地址）。')
+    try {
+      const parsed = new URL(publicUrl)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol')
+    } catch {
+      throw new Error('selfRender.publicUrl 必须是有效的 http(s) 公网地址，例如 https://music.example.com')
+    }
+    const shares = new SelfRenderShareStore(path.join(paths.dataDir, 'self-render'), config.selfRender.linkTtlMs)
+    selfRenderHost = await startSelfRenderHost({
+      publicUrl,
+      host: config.selfRender.host || '0.0.0.0',
+      port: config.selfRender.port,
+      runtimeDir: paths.runtimeDir,
+      pageDir: path.join(pluginRoot, 'assets', 'self-render'),
+      shares,
+      resolveAudio: song => music.resolveAudio(song, { timeoutMs: config.music.timeoutMs }),
+      log: message => logger.info(message),
+    })
+    logger.info('公网自助渲染已启动：监听 %s:%s，公网地址 %s', config.selfRender.host, config.selfRender.port, selfRenderHost.baseUrl)
+  }
   const previewRenderer = new FoliaSingleFramePreviewRenderer({
     runtimeDir: paths.runtimeDir,
     browserPath: config.render.browserPath || undefined,
@@ -406,6 +444,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       .filter(record => record.status === 'loaded' && record.digest)
       .map(record => [record.id, `${record.version ?? ''}:${record.digest}`])),
     wakeScheduler: () => scheduler?.wakeUp(),
+    createSelfRenderLink: selfRenderHost ? input => selfRenderHost!.createLink(input) : undefined,
     logger: serviceLogger,
     userIsOwner: session => isOwner(ctx, session.userId) || sessionAuthority(session) >= config.limits.adminAuthority,
   })
@@ -548,6 +587,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     clearInterval(deliveryTimer)
     await scheduler?.stop().catch(() => undefined)
     await executor.dispose().catch(() => undefined)
+    await selfRenderHost?.close().catch(() => undefined)
+    await embeddedNetease?.close().catch(() => undefined)
     neteaseAuth.dispose()
     try { await registry.dispose() } catch { /* ignore */ }
     await persistence.flush().catch(() => undefined)

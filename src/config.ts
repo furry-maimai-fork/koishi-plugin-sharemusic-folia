@@ -6,6 +6,10 @@ import { Schema } from 'koishi'
 export interface Config {
   dataDir: string
   music: {
+    /** Run the bundled NetEase API in this process (default). */
+    embedded: boolean
+    /** Loopback port for the bundled API; 0 lets the OS choose a free port. */
+    backendPort: number
     ncmBaseUrl: string
     timeoutMs: number
     maxResults: number
@@ -57,6 +61,18 @@ export interface Config {
     recallPrevious: boolean
     cardTtlMs: number
   }
+  selfRender: {
+    /** Expose the browser self-render page. */
+    enabled: boolean
+    /** Public origin users can reach, e.g. https://music.example.com (required when enabled). */
+    publicUrl: string
+    /** TCP port the public self-render service listens on. */
+    port: number
+    /** Bind address; 0.0.0.0 exposes it on the LAN/public interfaces. */
+    host: string
+    /** Lifetime of a one-song browser-render link. */
+    linkTtlMs: number
+  }
 }
 
 export const Config: Schema<Config> = Schema.intersect([
@@ -65,7 +81,9 @@ export const Config: Schema<Config> = Schema.intersect([
   }).description('基础'),
   Schema.object({
     music: Schema.object({
-      ncmBaseUrl: Schema.string().default('http://localhost:3000').description('自建本机音乐 API 基址；默认仅访问本机 http://localhost:3000，登录态由 /smadmin login 管理。'),
+      embedded: Schema.boolean().default(true).description('内置并自动启动网易云音乐 API 后端（默认开启）；不再连接用户另行启动的外部服务。'),
+      backendPort: Schema.number().min(0).max(65535).default(0).description('内置网易云后端监听的本地回环端口；0 为自动选择空闲端口。'),
+      ncmBaseUrl: Schema.string().default('http://localhost:3000').description('仅当 music.embedded=false 时使用的旧版外部音乐 API 基址；内置后端开启时自动改写为回环地址。'),
       timeoutMs: Schema.number().min(1000).max(60000).default(15000).description('音乐接口超时。'),
       maxResults: Schema.number().min(1).max(10).default(5).description('点歌搜索结果数。'),
       maxRetries: Schema.number().min(0).max(6).default(1).description('匿名音乐接口瞬时连接失败/超时的自动重试次数（退避后重试；持续故障最终仍会失败并自动退次）。'),
@@ -127,6 +145,15 @@ export const Config: Schema<Config> = Schema.intersect([
       recallPrevious: Schema.boolean().default(true).description('有效选择后撤回上一张机器人步骤卡；先使旧卡失效再撤回。'),
       cardTtlMs: Schema.number().min(30000).max(86400000).default(600000).description('选择卡有效时间。'),
     }).description('QQ 交互'),
+  }),
+  Schema.object({
+    selfRender: Schema.object({
+      enabled: Schema.boolean().default(false).description('是否开放公网自助渲染页；开启后必须填写用户可访问的 publicUrl，并监听 port。'),
+      publicUrl: Schema.string().default('').description('公网访问基址（开启公网自助渲染时必填），例如 https://music.example.com；反向代理到 port 时填写外部地址。'),
+      port: Schema.number().min(1024).max(65535).default(3210).description('自助渲染服务监听端口，需在防火墙/路由器放行并指向 publicUrl；不要与 Koishi 5140 等端口冲突。'),
+      host: Schema.string().default('0.0.0.0').description('自助渲染服务监听地址；默认 0.0.0.0 对公网网卡开放，仅本机可改为 127.0.0.1。'),
+      linkTtlMs: Schema.number().min(60000).max(86400000).default(86400000).description('浏览器自助渲染链接有效期。'),
+    }).description('公网 · 在自己的浏览器中渲染'),
   }),
 ])
 

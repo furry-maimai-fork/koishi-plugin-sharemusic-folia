@@ -247,8 +247,119 @@ async function getWarmCardLane(shared: SharedCardBrowser, deviceScaleFactor: num
   }
 }
 
-/** Close the warm card browser (plugin unload / tests / idle memory release). */
+interface ShotiumModule {
+  start(options?: { cacheDir?: string | null }): unknown
+  stop(): Promise<void>
+  screenshot(options: {
+    file: string
+    type: 'png'
+    selector: string
+    omitBackground: boolean
+    scale: number
+    viewport: { width: number; height: number }
+    pageGotoParams: { timeout: number; waitUntil: 'load' }
+  }): Promise<{ image: Buffer | null; stats?: { timing?: Record<string, number> } }>
+}
+
+// Shotium renders static HTML/CSS with Blink + Skia in-process and skips V8 entirely.
+// It is the primary card backend; the warm Playwright implementation above stays as a fallback.
+let shotiumModule: ShotiumModule | null | undefined
+let shotiumEngineStarted = false
+let shotiumCardServer: Promise<CardPageServer> | null = null
+let shotiumIdle: NodeJS.Timeout | null = null
+
+function loadShotium(): ShotiumModule | null {
+  if (shotiumModule !== undefined) return shotiumModule
+  try {
+    shotiumModule = require('@pixel.js/shotium') as ShotiumModule
+  } catch {
+    shotiumModule = null
+  }
+  return shotiumModule
+}
+
+async function getShotiumCardServer(): Promise<CardPageServer> {
+  if (!shotiumCardServer) {
+    shotiumCardServer = startCardPageServer().catch(error => {
+      shotiumCardServer = null
+      throw error
+    })
+  }
+  return shotiumCardServer
+}
+
+function armShotiumIdle(): void {
+  if (shotiumIdle) clearTimeout(shotiumIdle)
+  shotiumIdle = setTimeout(() => { void closeSharedCardBrowser() }, CARD_BROWSER_IDLE_MS)
+  shotiumIdle.unref?.()
+}
+
+async function closeShotium(): Promise<void> {
+  if (shotiumIdle) {
+    clearTimeout(shotiumIdle)
+    shotiumIdle = null
+  }
+  if (shotiumCardServer) {
+    const pending = shotiumCardServer
+    shotiumCardServer = null
+    await pending.then(server => server.close()).catch(() => undefined)
+  }
+  const api = shotiumModule
+  if (api && shotiumEngineStarted) {
+    shotiumEngineStarted = false
+    await api.stop().catch(() => undefined)
+  }
+}
+
+// The former art-directed webfonts total ~17 MB and made Shotium wait ~1s per capture.
+// The flat system-font stack keeps the same glass surfaces, layout and typography scale.
+const SHOTIUM_SYSTEM_FONT_CSS = '<style data-card-runtime="shotium">'
+  + 'body,.container{font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif !important}'
+  + '.container{--font-display:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;'
+  + '--font-ui:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;'
+  + '--font-body:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}'
+  + '</style>'
+
+function withShotiumSystemFonts(html: string): string {
+  const head = html.indexOf('</head>')
+  return head < 0 ? SHOTIUM_SYSTEM_FONT_CSS + html : html.slice(0, head) + SHOTIUM_SYSTEM_FONT_CSS + html.slice(head)
+}
+
+async function rasterizeSongCardHtmlWithShotium(
+  html: string,
+  timeoutMs: number,
+  deviceScaleFactor: number,
+  signal?: AbortSignal,
+): Promise<Buffer> {
+  if (signal?.aborted) throw abortError()
+  const shotium = loadShotium()
+  if (!shotium) throw new Error('Shotium native module is unavailable')
+  if (!shotiumEngineStarted) {
+    shotium.start({ cacheDir: null })
+    shotiumEngineStarted = true
+  }
+  const server = await getShotiumCardServer()
+  server.setHtml(withShotiumSystemFonts(html))
+  const result = await shotium.screenshot({
+    file: `${server.origin}/rendered.html`,
+    type: 'png',
+    selector: '.container',
+    omitBackground: true,
+    scale: deviceScaleFactor,
+    viewport: { width: SONG_CARD_WIDTH + 80, height: 960 },
+    pageGotoParams: { timeout: timeoutMs, waitUntil: 'load' },
+  })
+  if (!result.image) throw new Error('Shotium did not return a PNG buffer')
+  if (process.env.SHAREMUSIC_CARD_DEBUG === '1') console.warn('[sharemusic-folia] Shotium timing', result.stats?.timing)
+  if (signal?.aborted) throw abortError()
+  armShotiumIdle()
+  return result.image
+}
+
+/** Close the warm card renderers (plugin unload / tests / idle memory release). */
 export async function closeSharedCardBrowser(): Promise<void> {
+  await cardRenderTail.catch(() => undefined)
+  await closeShotium()
   const current = sharedCardBrowser
   sharedCardBrowser = null
   if (!current) return
@@ -260,7 +371,7 @@ export async function closeSharedCardBrowser(): Promise<void> {
  * Uses an isolated Playwright context, serves only the copied local resources and captures
  * the transformed 1020px card bounds with a transparent background.
  */
-export async function rasterizeSongCardHtml(html: string, options: RenderSongCardOptions = {}): Promise<Buffer> {
+async function rasterizeSongCardHtmlWithPlaywright(html: string, options: RenderSongCardOptions = {}): Promise<Buffer> {
   if (options.signal?.aborted) throw abortError()
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError('timeoutMs must be a positive number')
@@ -292,6 +403,11 @@ export async function rasterizeSongCardHtml(html: string, options: RenderSongCar
       await page.waitForFunction(() => {
         const images = Array.from(document.images)
         return images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0)
+      }, undefined, { timeout: timeoutMs })
+      // The restored glass template installs its optical rim at the window load event.
+      await page.waitForFunction(() => {
+        const element = document.querySelector<HTMLElement>('.music_title_box')
+        return Boolean(element?.style.getPropertyValue('--lg-rim'))
       }, undefined, { timeout: timeoutMs })
       await page.evaluate(() => new Promise<void>(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))))
       if (pageErrors.length) throw new Error(`card page script failed: ${pageErrors[0]}`)
@@ -327,6 +443,36 @@ export async function rasterizeSongCardHtml(html: string, options: RenderSongCar
       options.signal?.removeEventListener('abort', onAbort)
     }
   })
+}
+
+/**
+ * Render fully-formed ShareMusic HTML into a PNG Buffer.
+ * Shotium is tried first (fast static Blink/Skia capture); if its optional native package
+ * is unavailable or fails, the warm Playwright backend above renders the same HTML.
+ * Set SHAREMUSIC_CARD_BACKEND=playwright to force the fallback or =shotium to forbid it.
+ */
+export async function rasterizeSongCardHtml(html: string, options: RenderSongCardOptions = {}): Promise<Buffer> {
+  if (options.signal?.aborted) throw abortError()
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError('timeoutMs must be a positive number')
+  const deviceScaleFactor = options.deviceScaleFactor ?? 1
+  if (!Number.isFinite(deviceScaleFactor) || deviceScaleFactor < 1 || deviceScaleFactor > 4) {
+    throw new RangeError('deviceScaleFactor must be between 1 and 4')
+  }
+  const backend = (process.env.SHAREMUSIC_CARD_BACKEND ?? 'auto').trim().toLowerCase()
+  if (backend !== 'playwright') {
+    try {
+      return await withCardRenderLock(() => rasterizeSongCardHtmlWithShotium(html, timeoutMs, deviceScaleFactor, options.signal))
+    } catch (error) {
+      if (options.signal?.aborted) throw abortError()
+      if (backend === 'shotium') throw error
+      if (process.env.SHAREMUSIC_CARD_DEBUG === '1') {
+        console.warn(`[sharemusic-folia] Shotium failed; using Playwright instead: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      await closeShotium()
+    }
+  }
+  return rasterizeSongCardHtmlWithPlaywright(html, options)
 }
 
 /**
