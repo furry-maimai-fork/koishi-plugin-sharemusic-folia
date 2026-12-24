@@ -157,41 +157,5 @@
   window.setInterval(syncState, 100)
   window.setTimeout(spectrumLoop, 200)
 
-  // Keep the real Lite UI and its real controls, but expose only the two requested areas:
-  // lyric/animation settings and background settings. Everything else stays hidden.
-  const hide = element => { if (element && element.getAttribute('data-sr-hidden') !== '1') { element.setAttribute('data-sr-hidden', '1'); element.style.setProperty('display', 'none', 'important') } }
-  const pruneStyle = document.createElement('style')
-  pruneStyle.textContent = '[data-sr-hidden]{display:none!important}'
-  ;(document.head || document.documentElement).appendChild(pruneStyle)
-  function pruneLiteChrome() {
-    const panel = document.querySelector('.lite-panel')
-    if (!panel) return
-    const buttons = [...panel.querySelectorAll('button')]
-    const settingsTab = buttons.find(button => (button.textContent || '').trim() === '设置')
-    if (panel.classList.contains('lite-panel--open') && settingsTab && !panel.classList.contains('lite-panel--settings')) settingsTab.click()
-    // Other original tab pages (cover, AI, lyrics, queue, mods manager, about) are not wired here.
-    for (const button of buttons) {
-      const text = (button.textContent || '').trim()
-      if (['封面', 'AI', '歌词', '队列', '模组', '关于'].includes(text)) hide(button)
-    }
-    // Only hide the two top chrome buttons. The bottom playback bar also carries
-    // lite-chrome-item styling and must stay visible and clickable.
-    for (const element of document.querySelectorAll('button[aria-label="返回"],button[aria-label="HUD 投影"],.lite-hud-toggle')) hide(element)
-    for (const element of panel.querySelectorAll('.lite-settings-top')) hide(element)
-    for (const element of panel.querySelectorAll('.lite-settings-col--settings')) hide(element)
-    const look = panel.querySelector('.lite-settings-col--look')
-    if (look) {
-      for (const child of [...look.children]) {
-        const text = child.textContent || ''
-        if (!text.includes('歌词样式') && !text.includes('背景类型')) hide(child)
-      }
-      for (const child of [...look.querySelectorAll(':scope > div > .py-1')]) {
-        const text = child.textContent || ''
-        // Keep the two real rows (and their real popovers/parameter controls); hide scene/misc rows.
-        if (!text.includes('歌词样式') && !text.includes('背景类型')) hide(child)
-      }
-    }
-  }
-  window.setInterval(pruneLiteChrome, 220)
   window.__sharemusicSelfRender = { audio, syncState, get context() { return context }, get analyser() { return analyser } }
 })()

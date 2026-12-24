@@ -107,18 +107,16 @@ test('public self-render host hydrates the original Folia Lite UI with this song
   }
 })
 
-test('the real Lite build is vendored and the bridge exposes only lyric-animation and background settings', () => {
+test('the vendored Lite build is source-pruned and the bridge performs no DOM hiding', () => {
   const dir = path.join(process.cwd(), 'assets', 'self-render', 'lite')
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf-8')
   const bridge = fs.readFileSync(path.join(process.cwd(), 'assets', 'self-render', 'lite-bridge.js'), 'utf-8')
   assert.match(html, /Folia-Lite/)
-  assert.ok(html.includes('./assets/index-iKSZFMgL.js'), 'uses the original Lite compiled frontend')
-  assert.match(bridge, /歌词样式/)
-  assert.match(bridge, /背景类型/)
-  for (const hidden of ["'封面'", "'AI'", "'歌词'", "'队列'", "'模组'", "'关于'"]) assert.ok(bridge.includes(hidden))
+  assert.ok(html.includes('./assets/index-Dh0KqIFj.js'), 'uses the source-pruned Lite compiled frontend')
+  assert.ok(fs.existsSync(path.join(dir, 'assets', 'index-Dh0KqIFj.js')))
+  assert.ok(!bridge.includes('pruneLiteChrome') && !bridge.includes('data-sr-hidden') && !bridge.includes('querySelector'), 'no runtime DOM pruning, hiding, clicking or style mutation')
+  assert.ok(!bridge.includes('hide(element)'))
   assert.match(bridge, /__foliaSpectrum/, 'feeds real analyser data into the original visualizers')
   assert.match(bridge, /wordColors|themeCache|folia_lite_active_theme_v1/, 'hydrates the original keyword highlight theme cache')
   assert.match(bridge, /FoliaNative\.control|native\.control/, 'drives real playback through the original native control hook')
-  assert.match(bridge, /button\[aria-label="返回"\].*button\[aria-label="HUD 投影"\]/, 'only top chrome buttons are hidden')
-  assert.ok(!bridge.includes("querySelectorAll('.lite-chrome-item,.lite-hud-toggle')"), 'the bottom playback bar also has lite-chrome-item and must never be hidden')
 })

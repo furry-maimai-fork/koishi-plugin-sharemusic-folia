@@ -199,7 +199,7 @@ export async function startSelfRenderHost(options: SelfRenderHostOptions): Promi
     const snapshot = buildLiteSnapshot(liteDefaults, share, modsNow())
     const inject = `<base href="${basePath}/">`
       + `<script>window.__LITE_INIT=${JSON.stringify(snapshot).replace(/</g, '\\u003c')};window.__SHAREMUSIC_TOKEN__=${JSON.stringify(token)};window.__SHAREMUSIC_BASE__=${JSON.stringify(basePath)};</script>`
-      + '<script src="/__lite/shim.js"></script><script src="/lite-bridge.js?v=0.6.2"></script>'
+      + '<script src="/__lite/shim.js"></script><script src="/lite-bridge.js?v=0.8.0"></script>'
     const html = liteIndex.replace('<head>', `<head>${inject}`)
     return html
   }

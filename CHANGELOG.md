@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 — 2026-12-24
+
+- QQ card sending now attempts the original single combined Markdown image card first and only dynamically falls back to ordinary image message + text-only Markdown controls when the error chain is from adapter-qq-crack `prepareMediaImage`/`uploadMaterial` (or its media-image error code). Unrelated errors are not retried; fallback still packs both ids for complete recall. Replaces 0.7.1's unconditional split.
+- Replaced runtime DOM hiding with a real source-level Folia-Lite v2.3.6 rewrite and rebuilt the vendored web bundle (`index-Dh0KqIFj.js`): LitePanel is settings-only (other tabs/pages removed from its source import graph), settings JSX contains only animation, background and subtitles, top back/HUD buttons are deleted, and `lite-bridge.js` contains no querySelector/hide/style-pruning logic or timers.
+- The animation style picker starts expanded whenever the settings panel opens (component mounts only while open). Subtitle settings are restored as an inline full settings surface below the animation/background controls: all rows, row source/count, opacity, background, upcoming-blur, scale and secondary-content controls are visible directly instead of behind a section button or modal.
+- The floating expanded playback-bar quick actions are source-reduced to only the animation settings (`lyric-style`) button. The subtitle/sleep-timer/HUD/filter/command-palette mini switches are no longer rendered.
+
 ## 0.7.1 — 2026-12-24
 
 - Fixed QQ card delivery failing with `Error: Bad Request` from adapter-qq-crack `prepareMediaImage`/`uploadMaterial`. QQ Markdown inline-image uploads were being rejected for valid candidate/preview PNGs. On QQ the plugin now sends the card bitmap as a normal image message and the controls as the following text-only Markdown message, avoiding the unstable `/v2/media-images/prepare` path entirely. Both message ids are stored together in `cardMessageId`; recall/back/next selection recalls every part. Other platforms keep the combined Markdown behavior.

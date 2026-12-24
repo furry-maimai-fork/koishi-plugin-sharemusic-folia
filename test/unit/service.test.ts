@@ -56,15 +56,6 @@ function lastMarkdownBody(session: FakeSession): string {
   return entry?.children?.[0]?.attrs?.content ?? entry?.attrs?.content ?? ''
 }
 
-function messageIds(value: string | null | undefined): string[] {
-  return String(value ?? '').split(',').map(id => id.trim()).filter(Boolean)
-}
-
-function recalledAll(session: FakeSession, value: string | null | undefined): boolean {
-  const ids = messageIds(value)
-  return ids.length > 0 && ids.every(id => session.recalled.includes(id))
-}
-
 function svc(overrides: {
   instrumental?: boolean
   previewThrows?: boolean
@@ -139,10 +130,7 @@ test('full A-scheme flow: table buttons fill commands, old cards recall, real si
   assert.equal(fake.searchCalls, 1)
   assert.equal(fake.candidateCalls.length, 1)
   assert.equal(fake.candidateCalls[0].length, 2, 'all candidates are passed to the original candidate-list card renderer')
-  assert.equal((session.sent[1] as h).type, 'img', 'QQ candidate bitmap is sent as its own ordinary image message first')
-  assert.ok(JSON.stringify(session.sent[1]).includes('data:image/png;base64'))
-  assert.equal((session.sent[2] as h).type, 'markdown', 'the controls follow as text-only Markdown, avoiding QQ media upload')
-  assert.ok(!session.lastText().includes('data:image/png;base64'))
+  assert.ok(session.lastText().indexOf('data:image/png;base64') < session.lastText().indexOf('序号'), 'original candidate card appears above the numeric table')
   assert.ok(!session.lastText().includes('晚风与潮汐'), 'table cells must not repeat candidate song names')
   assert.ok(session.lastText().includes('| 序号 | 渲染 | 播放 | 下载 |'), 'render, play and download actions are separate columns')
   assert.ok(!session.lastText().includes('| 序号 | 操作 |'), 'old combined operation column is gone')
@@ -161,18 +149,16 @@ test('full A-scheme flow: table buttons fill commands, old cards recall, real si
   assert.equal(session.sent[0], '加载中…', 'candidate-card render starts by sending a loading line')
   assert.equal(session.recalled.length, 1)
   assert.equal(session.recalled[0], 'msg-1', 'candidate loading line is recalled after rendering')
-  assert.equal(flow.cardMessageId, 'msg-2,msg-3', 'candidate card tracks both the image and controls for recall')
-  const candidateCardId = flow.cardMessageId!
+  assert.equal(flow.cardMessageId, 'msg-2', 'final candidate card follows the recalled loading line')
 
   await service.pick(session, flow.id, flow.version, '1')
   flow = store.getFlow(flow.id)!
   assert.equal(flow.stage, 'style')
-  assert.ok(recalledAll(session, candidateCardId), 'selecting a song recalls both the candidate bitmap and controls')
-  assert.equal(session.sent[3], '加载中…', 'lyric-card render starts by sending a loading line')
-  const firstStyleLoadingId = loadingMessageIds(session).at(-1)!
-  assert.ok(session.recalled.includes(firstStyleLoadingId), 'lyric-card loading line is recalled after rendering')
-  assert.ok(session.events.indexOf(`send:${firstStyleLoadingId}`) < session.events.indexOf(`recall:${firstStyleLoadingId}`))
-  assert.ok(session.events.indexOf(`recall:${firstStyleLoadingId}`) < session.events.indexOf('send:msg-5'))
+  assert.ok(session.recalled.includes('msg-2'), 'selecting a song recalls the candidate card')
+  assert.equal(session.sent[2], '加载中…', 'lyric-card render starts by sending a loading line')
+  assert.ok(session.recalled.includes('msg-3'), 'lyric-card loading line is recalled after rendering')
+  assert.ok(session.events.indexOf('send:msg-3') < session.events.indexOf('recall:msg-3'))
+  assert.ok(session.events.indexOf('recall:msg-3') < session.events.indexOf('send:msg-4'))
   const lyricCardMessage = session.sent.at(-2) as h
   const lyricCardId = `msg-${session.sent.length - 1}`
   assert.equal(lyricCardMessage.type, 'img', 'original ShareMusic lyric card is sent as its own plain-image message')
@@ -216,7 +202,7 @@ test('full A-scheme flow: table buttons fill commands, old cards recall, real si
   assert.equal(flow.stage, 'preview')
   assert.ok(session.recalled.includes(stylePanelId), 'selecting a style recalls the style Markdown panel')
   assert.ok(!session.recalled.includes(lyricCardId), 'original standalone lyric card is never recalled')
-  assert.equal(session.sent.at(-3), '加载中…', 'preview rendering starts with a loading line')
+  assert.equal(session.sent.at(-2), '加载中…', 'preview rendering starts with a loading line')
   assert.ok(session.recalled.includes(loadingMessageIds(session).at(-1)!), 'preview loading line is recalled')
   assert.equal(fake.previewCalls.length, 1)
   assert.equal(fake.previewCalls[0].timeSec, 12, 'random()=0 picks first non-interlude lyric line at its midpoint')
@@ -230,13 +216,10 @@ test('full A-scheme flow: table buttons fill commands, old cards recall, real si
   assert.ok(session.lastText().includes('请选择操作'))
   assert.ok(!session.lastText().includes('| 请选择操作'), 'action prompt has no table header')
   assert.ok(session.lastText().includes(encodeURIComponent('smrange ')) && session.lastText().includes(encodeURIComponent('00:00-00:60')))
-  const previewImage = JSON.stringify(session.sent.at(-2))
-  assert.equal((session.sent.at(-2) as h).type, 'img', 'preview frame is sent as a separate ordinary image immediately before the controls')
-  assert.equal(previewImage.match(/data:image\/png;base64/g)?.length, 1, 'preview frame carries the Folia image exactly once')
-  assert.ok(!session.lastText().includes('data:image/png;base64'), 'preview Markdown is text-only and can be recalled independently')
+  assert.equal(session.lastText().match(/data:image\/png;base64/g)?.length, 1, 'preview confirmation panel carries the Folia frame and buttons')
   assert.ok(!session.lastText().includes('ShareMusic 原版歌词卡'), 'original lyric card is not duplicated inside the preview panel')
   assert.ok(!session.lastText().includes('点选只') && !session.lastText().includes('预览不计次') && !session.lastText().includes('生成失败自动退回'), 'preview confirmation panel only shows compact metadata and buttons')
-  assert.equal(flow.cardMessageId, `msg-${session.sent.length - 1},msg-${session.sent.length}`, 'the preview frame and Markdown controls are both tracked for back/confirm')
+  assert.equal(flow.cardMessageId, `msg-${session.sent.length}`, 'the preview Markdown panel is tracked for back/confirm')
   assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0, 'preview is free')
 
   Object.assign(session, { messageId: 'incoming-confirm-msg', timestamp: NOW, seq: 0, qq: { t: 'GROUP_MESSAGE_CREATE', id: 'incoming-event-1' } })
@@ -534,9 +517,7 @@ test('返回上一级 works from style to reissued candidate list and from previ
   assert.ok(!session.recalled.includes(originalLyricCardId), 'back recalls the style MD panel, not the standalone original lyric card')
   assert.equal(fake.candidateCalls.length, candidateCalls, 'reissues cached original list card instead of regenerating it')
   assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} ${flow.version} 1`)))
-  assert.equal((session.sent.at(-2) as h).type, 'img', 'reissued candidate bitmap is an ordinary image above its controls')
-  assert.equal((session.sent.at(-1) as h).type, 'markdown')
-  assert.ok(session.lastText().includes('序号'))
+  assert.ok(session.lastText().indexOf('data:image/png;base64') < session.lastText().indexOf('序号'))
   assert.equal(store.getQuotaUsage('qq:bot-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
   // Replaying the old style option cannot jump forward from the restored song step.
   await service.pick(session, flow.id, styleVersion, String(BUILTIN_STYLES.length + 1))
@@ -556,18 +537,16 @@ test('返回上一级 works from style to reissued candidate list and from previ
   const uiMessageId = flow.cardMessageId!
   assert.notEqual(uiMessageId, secondLyricCardId)
   assert.ok(session.recalled.includes(secondStylePanelId), 'style selection recalls its MD panel')
-  assert.equal(session.sent.at(-3), '加载中…', 'style selection announces preview rendering')
+  assert.equal(session.sent.at(-2), '加载中…', 'style selection announces preview rendering')
   assert.ok(session.recalled.includes(loadingMessageIds(session).at(-1)!), 'preview loading line is recalled before preview card')
   await service.back(session, flow.id, previewVersion)
   flow = store.getFlow(flow.id)!
   assert.equal(flow.stage, 'style')
   assert.equal(flow.version, previewVersion + 1)
-  assert.ok(recalledAll(session, uiMessageId), 'back recalls both the preview frame and the interactive button message')
+  assert.ok(session.recalled.includes(uiMessageId), 'back recalls the interactive button message')
   assert.ok(!session.recalled.includes(secondLyricCardId), 'original standalone lyric card remains after preview back')
   assert.ok(!session.recalled.includes(originalLyricCardId), 'earlier standalone lyric card also remains')
-  for (const id of messageIds(uiMessageId)) {
-    assert.ok(session.events.indexOf(`recall:${id}`) < session.events.indexOf(`send:msg-${session.sent.length}`), 'each preview message part is recalled before reissuing style panel')
-  }
+  assert.ok(session.events.indexOf(`recall:${uiMessageId}`) < session.events.indexOf(`send:msg-${session.sent.length}`), 'preview MD panel recalled before reissuing style panel')
   assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} ${flow.version} 1`)))
   assert.ok(session.lastText().includes(encodeURIComponent(`smback ${flow.id} ${flow.version}`)))
   // Neither the old confirm button nor the old preview-back button can act now.
@@ -635,6 +614,55 @@ test('styleButtonLabel strips trailing English names and mod ids, keeping Chines
   assert.equal(styleButtonLabel('星潮·银河 Stardrift'), '星潮·银河')
   assert.equal(styleButtonLabel('活字印刷 · press'), '活字印刷')
   assert.equal(styleButtonLabel('演示样式 2'), '演示样式 2')
+})
+
+test('QQ card sending dynamically falls back to image + text Markdown only when media-image upload rejects', async () => {
+  class MediaRejectingSession extends FakeSession {
+    failures = 0
+    async send(content: h | string) {
+      if (!this.failures && typeof content !== 'string' && content.type === 'markdown' && JSON.stringify(content).includes('data:image/png')) {
+        const error = new Error('Bad Request')
+        error.stack = 'Error: Bad Request\n    at async uploadMaterial (adapter-qq-crack/lib/index.js:2798:40)\n    at async prepareMediaImage (adapter-qq-crack/lib/index.js:1450:34)'
+        this.failures += 1
+        throw error
+      }
+      return super.send(content)
+    }
+  }
+  const { service, store } = svc()
+  const session = new MediaRejectingSession()
+  await service.searchAndOffer(session, '晚风')
+  const flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  assert.equal(session.failures, 1, 'inline Markdown image upload is attempted first')
+  assert.equal(session.sent[0], '加载中…')
+  assert.equal((session.sent[1] as h).type, 'img', 'after the rejection the bitmap is sent through the normal image path')
+  assert.match(JSON.stringify(session.sent[1]), /data:image\/png;base64/)
+  assert.equal((session.sent[2] as h).type, 'markdown', 'controls follow as text-only Markdown')
+  assert.ok(!session.lastText().includes('data:image/png;base64'))
+  assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} 1 1`)))
+  assert.equal(flow.cardMessageId, 'msg-2,msg-3', 'fallback stores both message ids')
+  await service.pick(session, flow.id, flow.version, '1')
+  assert.ok(session.recalled.includes('msg-2') && session.recalled.includes('msg-3'), 'later selections recall both fallback parts')
+  store.close()
+})
+
+test('unrelated QQ send errors do not trigger the media-upload fallback', async () => {
+  class NetworkRejectingSession extends FakeSession {
+    async send(content: h | string) {
+      if (typeof content !== 'string' && content.type === 'markdown') {
+        const error = new Error('socket hang up')
+        error.stack = 'Error: socket hang up\n    at sendMessage (transport.js:1:1)'
+        throw error
+      }
+      return super.send(content)
+    }
+  }
+  const { service, store } = svc()
+  const session = new NetworkRejectingSession()
+  await service.searchAndOffer(session, '晚风')
+  assert.match(session.lastText(), /点歌失败/)
+  assert.equal(session.sent.filter(item => typeof item !== 'string' && item.type === 'img').length, 0, 'generic errors are not retried as separate images')
+  store.close()
 })
 
 test('five-second trial button renders a separate zero-charge job even when daily quota is exhausted; cache is bypassed', async () => {

@@ -1,0 +1,1 @@
+export{BitmapFont}from"./lib-7r-CPhdH.js";

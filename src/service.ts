@@ -161,6 +161,7 @@ function safeFileStem(value: string): string {
 export const QQ_VOICE_MAX_DURATION_MS = 5 * 60 * 1000
 /** Leave headroom under QQ's 300-second voice limit for container/frame rounding. */
 export const QQ_VOICE_SEGMENT_SECONDS = 295
+class QqMarkdownMediaFallbackSignal extends Error {}
 
 function directAudioDurationMs(song: Pick<Song, 'durationMs'>, audio?: Pick<ResolvedAudio, 'sizeBytes' | 'bitrate'>): number {
   const declared = Number(song.durationMs)
@@ -345,21 +346,53 @@ export class ShareMusicBotService {
     return userKeyOf({ platform: session.platform ?? 'qq', selfId: session.selfId, userId: session.userId ?? 'unknown' })
   }
 
-  private async sendMarkdown(session: BotSessionLike, content: string, images: Array<{ png: Uint8Array | Buffer; alt: string }>): Promise<string | undefined> {
-    if (String(session.platform ?? '').toLowerCase() === 'qq') {
-      return this.sendSplitMarkdownImages(session, content, images, true)
+  /** QQ's inline Markdown image path uses the media-images material API; recognize only its failures. */
+  private isQqMarkdownMediaUploadFailure(error: unknown): boolean {
+    const queue: unknown[] = [error]
+    const seen = new Set<unknown>()
+    while (queue.length) {
+      const current = queue.shift()
+      if (!current || typeof current !== 'object' || seen.has(current)) continue
+      seen.add(current)
+      const value = current as { stack?: unknown; message?: unknown; errors?: unknown; cause?: unknown; response?: { data?: { code?: unknown; err_code?: unknown } } }
+      const text = `${String(value.message ?? '')}\n${String(value.stack ?? '')}`
+      if (/uploadMaterial|prepareMediaImage|\/v2\/media-images|media-images\/prepare/i.test(text)) return true
+      const code = String(value.response?.data?.code ?? value.response?.data?.err_code ?? '')
+      if (/^(4003500[1-9]|40035010)$/.test(code)) return true
+      if (Array.isArray(value.errors)) queue.push(...value.errors)
+      if (value.cause) queue.push(value.cause)
     }
+    return false
+  }
+
+  private async sendMarkdownElement(session: BotSessionLike, element: h): Promise<string | undefined> {
+    try {
+      return sentMessageId(await session.send(element))
+    } catch (error) {
+      if (!this.isQqMarkdownMediaUploadFailure(error)) throw error
+      const detail = error instanceof Error ? `${error.message}` : String(error)
+      this.deps.logger?.warn?.(`QQ Markdown 内联图片上传失败（${detail}），本次动态回退为图片消息+Markdown操作消息`, error)
+      throw new QqMarkdownMediaFallbackSignal()
+    }
+  }
+
+  private async sendMarkdown(session: BotSessionLike, content: string, images: Array<{ png: Uint8Array | Buffer; alt: string }>): Promise<string | undefined> {
     const children: h[] = [h.text(`${content.trimEnd()}\n\n`)]
     for (const image of images) {
       children.push(h.image(toPngDataUri(image.png), { alt: image.alt }))
       children.push(h.text('\n\n'))
+    }
+    if (String(session.platform ?? '').toLowerCase() === 'qq') {
+      try { return await this.sendMarkdownElement(session, h('markdown', {}, ...children)) }
+      catch (error) { if (!(error instanceof QqMarkdownMediaFallbackSignal)) throw error }
+      return this.sendSplitMarkdownImages(session, content, images)
     }
     return sentMessageId(await session.send(h('markdown', {}, ...children)))
   }
 
   private async recallMessage(session: BotSessionLike, messageId: string | null | undefined): Promise<void> {
     if (!messageId) return
-    // A QQ fallback card is stored as "imageId,markdownId", so recall both parts.
+    // A dynamically fallen-back QQ card is stored as "imageId,markdownId": recall both parts.
     for (const id of String(messageId).split(',').map(value => value.trim()).filter(Boolean)) {
       try {
         await session.bot?.deleteMessage?.(session.channelId ?? session.guildId ?? '', id)
@@ -387,43 +420,33 @@ export class ShareMusicBotService {
 
   /** Put the original ShareMusic picture on top and the compact numeric action table below it. */
   private async sendImagesThenMarkdown(session: BotSessionLike, content: string, images: Array<{ png: Uint8Array | Buffer; alt: string }>): Promise<string | undefined> {
-    if (String(session.platform ?? '').toLowerCase() === 'qq') {
-      return this.sendSplitMarkdownImages(session, content, images, true)
-    }
     const children: h[] = []
     for (const image of images) {
       children.push(h.image(toPngDataUri(image.png), { alt: image.alt }))
       children.push(h.text('\n\n'))
     }
     children.push(h.text(content.trimEnd()))
+    if (String(session.platform ?? '').toLowerCase() === 'qq') {
+      try { return await this.sendMarkdownElement(session, h('markdown', {}, ...children)) }
+      catch (error) { if (!(error instanceof QqMarkdownMediaFallbackSignal)) throw error }
+      return this.sendSplitMarkdownImages(session, content, images)
+    }
     return sentMessageId(await session.send(h('markdown', {}, ...children)))
   }
 
-  /**
-   * QQ's Markdown inline-image path uploads through /v2/media-images/prepare, which has been
-   * intermittently rejecting otherwise valid PNG cards with HTTP 400 Bad Request. Send the
-   * bitmap as a normal image message and the controls as a text-only Markdown message instead.
-   * Both returned ids are packed into cardMessageId so back/next selection still recalls both.
-   */
+  /** Fallback only after QQ rejected Markdown inline-image material upload: bitmap first, text controls second. */
   private async sendSplitMarkdownImages(
     session: BotSessionLike,
     content: string,
     images: Array<{ png: Uint8Array | Buffer; alt: string }>,
-    imagesFirst: boolean,
   ): Promise<string | undefined> {
     const ids: string[] = []
-    const sendImages = async () => {
-      for (const image of images) {
-        const id = sentMessageId(await session.send(h.image(toPngDataUri(image.png), { alt: image.alt })))
-        if (id) ids.push(id)
-      }
-    }
-    const sendText = async () => {
-      const id = sentMessageId(await session.send(h('markdown', content.trimEnd())))
+    for (const image of images) {
+      const id = sentMessageId(await session.send(h.image(toPngDataUri(image.png), { alt: image.alt })))
       if (id) ids.push(id)
     }
-    if (imagesFirst) { await sendImages(); await sendText() }
-    else { await sendText(); await sendImages() }
+    const textId = sentMessageId(await session.send(h('markdown', content.trimEnd())))
+    if (textId) ids.push(textId)
     return ids.length ? ids.join(',') : undefined
   }
 
