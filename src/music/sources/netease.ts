@@ -104,8 +104,10 @@ export function parseNeteaseSong(raw: unknown): Song | null {
   const privilege = isRecord(raw.privilege) ? raw.privilege : null
   const rawFee = raw.fee ?? privilege?.fee
   const fee = typeof rawFee === 'number' ? rawFee : Number(rawFee)
-  // Netease fee 1 = VIP-only; 8 = free low quality but VIP for high quality/full playback.
-  if (fee === 1 || fee === 8) song.vip = true
+  // Only fee 1 means the song itself is VIP-only. fee 8 merely gates some higher-quality
+  // streams for members; the song is still freely playable/downloadable at standard quality,
+  // so it must not receive the VIP cover badge (e.g. 520am（司凤版）).
+  if (fee === 1) song.vip = true
   return song
 }
 

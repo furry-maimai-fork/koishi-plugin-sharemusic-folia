@@ -428,9 +428,14 @@ test('download button opens a new Markdown quality card; selecting a quality alw
   const cardText = JSON.stringify(card)
   assert.ok(cardText.includes('下载 · 晚风与潮汐'))
   assert.ok(cardText.includes('全部以文件发送'))
-  for (const quality of ['standard', 'higher', 'exhigh', 'lossless']) {
+  for (const quality of ['standard', 'higher', 'exhigh', 'lossless', 'hires', 'jyeffect', 'sky', 'dolby', 'jymaster']) {
     assert.ok(cardText.includes(encodeURIComponent(`smget ${flow.id} ${flow.version} 1 ${quality}`)), `quality option ${quality} must be selectable`)
   }
+  const downloadBody = lastMarkdownBody(session)
+  assert.ok(downloadBody.includes('| 标准 | 较高 | 极高 | 无损 | Hi-Res | 高清臻音 | 沉浸环绕声 | 杜比全景声 | 超清母带 |'), 'each column header is directly the quality tier name')
+  const downloadButtons = downloadBody.match(/<qqbot-cmd-input[^>]*show="%E4%B8%8B%E8%BD%BD"/g) ?? []
+  assert.equal(downloadButtons.length, 9, 'the row below the tier headers contains only nine buttons labelled 下载')
+  assert.ok(!downloadBody.includes('128k') && !downloadBody.includes('192k') && !downloadBody.includes('320k') && !downloadBody.includes('kbps'), 'quality grid does not show bitrate numbers')
   assert.ok(cardText.includes(encodeURIComponent(`smback ${flow.id} ${flow.version}`)), 'quality card has a back button')
   assert.ok(lastMarkdownBody(session).split('\n').filter(line => line.trimStart().startsWith('|')).every(line => !line.includes('smback')), 'download back button lives outside the quality table')
   assert.equal(fake.audioCalls.length, 0)
@@ -446,6 +451,28 @@ test('download button opens a new Markdown quality card; selecting a quality alw
   assert.equal(file.attrs.src, `data:audio/mpeg;base64,${bytes.toString('base64')}`)
   assert.equal(store.countJobsByStatus('queued'), 0)
   assert.equal(store.getQuotaUsage('qq:bot-1:group-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+  store.close()
+})
+
+test('jymaster download requests jymaster, sends a real FLAC file and names the returned master quality', async () => {
+  const bytes = Buffer.from('fLaC-master-bytes')
+  const { service, store, fake } = svc({
+    fetchImpl: async () => new Response(bytes, { status: 200 }),
+    audioResult: (_song, options) => ({ url: 'https://cdn.example.test/song.flac', source: 'netease', songId: '100', bitrate: 4089000, format: 'flac', quality: options.level }),
+  })
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  await service.openDownload(session, flow.id, flow.version, 1)
+  flow = store.getFlow(flow.id)!
+  await service.downloadAudio(session, flow.id, flow.version, 1, 'jymaster')
+  assert.equal(fake.audioCalls.at(-1)?.options.level, 'jymaster')
+  const notice = session.sent.at(-2) as string
+  assert.match(notice, /超清母带 4089kbps FLAC/)
+  const file = session.sent.at(-1) as h
+  assert.equal(file.type, 'file')
+  assert.equal(file.attrs.filename, '晚风与潮汐 - 沈遥 [超清母带 4089K].flac')
+  assert.equal(file.attrs.src, `data:audio/flac;base64,${bytes.toString('base64')}`)
   store.close()
 })
 

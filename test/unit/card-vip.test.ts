@@ -15,18 +15,27 @@ test('only NetEase remains as a music platform; legacy tags and labels normalize
   }
 })
 
-test('Netease search rows mark fee 1 and 8 songs as VIP and leave free or album-purchase rows unmarked', () => {
+test('Netease marks only fee-1 VIP-only songs; fee 8 free-playable quality tiers, fee 0 and fee 4 stay unmarked', () => {
   const raw = (fee: unknown, privilegeFee?: unknown) => ({
     id: 100, name: 'VIP test', dt: 180000,
     ar: [{ id: 1, name: 'Artist' }], al: { id: 2, name: 'Album', picUrl: 'https://img.example/cover.jpg' },
     fee, ...(privilegeFee === undefined ? {} : { privilege: { fee: privilegeFee } }),
   })
   assert.equal(parseNeteaseSong(raw(1))?.vip, true)
-  assert.equal(parseNeteaseSong(raw(8))?.vip, true)
+  assert.equal(parseNeteaseSong(raw(8))?.vip, undefined)
   assert.equal(parseNeteaseSong(raw(0))?.vip, undefined)
   assert.equal(parseNeteaseSong(raw(4))?.vip, undefined)
-  assert.equal(parseNeteaseSong(raw(undefined, 8))?.vip, true)
-  assert.equal(parseNeteaseSong(raw('8'))?.vip, true)
+  assert.equal(parseNeteaseSong(raw(undefined, 8))?.vip, undefined)
+  assert.equal(parseNeteaseSong(raw('8'))?.vip, undefined)
+  assert.equal(parseNeteaseSong(raw(undefined, 1))?.vip, true)
+  // Real search-row shape for 520am（司凤版）: fee/privilege fee are 8 but the full standard
+  // and exhigh streams are free, so it is not VIP-only and must not get the badge.
+  const freeFee8 = parseNeteaseSong({
+    id: 3463322610, name: '520am（司凤版）', dt: 107462, fee: 8,
+    ar: [{ id: 1, name: '雷米克斯' }], al: { id: 2, name: '520am（司凤版）' },
+    privilege: { fee: 8, st: 0, pl: 320000, fl: 320000, freeTrialPrivilege: { userConsumable: false, resConsumable: false } },
+  })
+  assert.equal(freeFee8?.vip, undefined)
 })
 
 test('VIP song card data and HTML include the cover VIP badge; regular songs do not', async () => {

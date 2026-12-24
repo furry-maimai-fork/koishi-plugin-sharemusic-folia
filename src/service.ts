@@ -435,16 +435,16 @@ export class ShareMusicBotService {
 
   /** A fresh Markdown-only card for choosing the file-download quality. */
   private async sendDownloadQuality(session: BotSessionLike, flow: FlowRecord, song: Song, option: number): Promise<string | undefined> {
-    const buttons = AUDIO_DOWNLOAD_QUALITIES.map(quality => ({
-      command: downloadFileCommand(flow.id, flow.version, option, quality.id),
-      label: quality.id === 'lossless' ? '无损' : `${quality.label} ${quality.detail.split(' ')[0]}`,
-    }))
     let body = buildSelectionText({
       title: `下载 · ${song.title}`,
       description: `${artistTextOf(song)} · ${formatDuration(song.durationMs)} · 全部以文件发送，不占 Folia 生成次数`,
-      columns: ['下载音质', '下载音质', '下载音质', '下载音质'],
-      rows: [buttons],
-      hint: '点选音质只会填入指令，请再发送；无损以音源实际可用为准。',
+      // Each column header is the quality tier itself; the row beneath only has download buttons.
+      columns: AUDIO_DOWNLOAD_QUALITIES.map(quality => quality.label),
+      rows: [AUDIO_DOWNLOAD_QUALITIES.map(quality => ({
+        command: downloadFileCommand(flow.id, flow.version, option, quality.id),
+        label: '下载',
+      }))],
+      hint: '点选只会填入指令，请再发送；所选档位不可用时按音源实际返回并在文件说明中注明。',
     })
     body += `\n\n${buildCommandInput(backCommand(flow.id, flow.version), '↩ 返回上一步')}`
     return sentMessageId(await session.send(h('markdown', body)))

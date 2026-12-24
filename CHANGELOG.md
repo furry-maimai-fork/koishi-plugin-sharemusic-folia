@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — 2026-12-24
+
+- Fixed false VIP badges on freely playable `fee=8` tracks such as `520am（司凤版）` (id 3463322610, `fee=8`/`privilege.fee=8`, full standard/exhigh streams playable without membership). VIP is now set only for `fee=1` VIP-only tracks; fee 8 only gates some optional higher-quality streams and no longer marks the whole song/cover as VIP. Candidate/song cache keys already include the boolean state, so redrawing produces unbadged covers.
+- Expanded `/smdownload` quality choices beyond lossless. NetEase `/song/url/v1` levels now include Hi-Res (`hires`), 高清臻音 (`jyeffect`), 沉浸环绕声 (`sky`), 杜比全景声 (`dolby`) and 超清母带 (`jymaster`) in addition to standard/higher/exhigh/lossless. Downloading a higher tier requests that exact level; if the account/source returns a lower actual level, the file notice and filename report the real returned bitrate/format.
+- Restyled the download-quality Markdown grid: each column header is directly the tier name (标准/较高/极高/无损/Hi-Res/高清臻音/沉浸环绕声/杜比全景声/超清母带), and the only row underneath contains nine buttons each labelled `下载`. Bitrate numbers such as 128k/192k/320k are no longer shown in the grid.
+
 ## 0.6.4 — 2026-12-24
 
 - Fixed the browser-render copy block to use `点击复制使用浏览器打开→` directly as the opening-fence info-string marker (` ```点击复制使用浏览器打开→ `) with the URL on the next line. QQ now places its automatic copy control in the proper position; the separate hint paragraph was removed.
