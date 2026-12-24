@@ -47,6 +47,17 @@ export function playCommand(flowId: string, version: number, option: number): st
   return `smplay ${flowId} ${version} ${option}`
 }
 
+export function downloadCommand(flowId: string, version: number, option: number): string {
+  if (!Number.isInteger(option) || option < 1) throw new RangeError('option index must be a positive integer')
+  return `smdownload ${flowId} ${version} ${option}`
+}
+
+export function downloadFileCommand(flowId: string, version: number, option: number, quality: string): string {
+  if (!Number.isInteger(option) || option < 1) throw new RangeError('option index must be a positive integer')
+  if (!/^[a-z0-9]+$/.test(quality)) throw new RangeError('download quality must be lowercase alphanumeric')
+  return `smget ${flowId} ${version} ${option} ${quality}`
+}
+
 export function backCommand(flowId: string, version: number): string {
   return `smback ${flowId} ${version}`
 }

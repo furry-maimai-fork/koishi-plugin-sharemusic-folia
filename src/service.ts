@@ -16,6 +16,8 @@ import {
   confirmCommand,
   choosePreviewTime,
   chooseTrialWindow,
+  downloadCommand,
+  downloadFileCommand,
   hasRenderableLyricText,
   optionCommand,
   playCommand,
@@ -46,6 +48,8 @@ import {
 import { BUILTIN_STYLES as FOLIA_BUILTIN_STYLES } from './render/builtin-styles'
 import { afterImmediateConfirmation, capturePassiveReply } from './delivery/passive'
 import { QQ_FILE_HARD_LIMIT_BYTES } from './delivery/plan'
+import { splitAudioForVoice as defaultSplitAudioForVoice } from './delivery/audio-split'
+import { AUDIO_DOWNLOAD_QUALITIES, findAudioDownloadQuality, type AudioDownloadQuality } from './music/audio-quality'
 
 export interface BotSessionLike {
   platform?: string
@@ -112,6 +116,8 @@ export interface BotServiceDeps {
   getModFingerprint?: () => Record<string, string>
   /** Bundled/cached real Folia demo frames (fixed text with translation + harmony). */
   samplePreviews?: SamplePreviewProvider
+  /** Test seam for splitting long direct-play audio into QQ voice segments. */
+  splitAudioForVoice?: typeof defaultSplitAudioForVoice
   wakeScheduler?: () => void
   onJobCreated?: (job: JobRecord) => void
   logger?: ServiceLogger
@@ -147,22 +153,59 @@ function safeFileStem(value: string): string {
   return value.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/g, '').trim().slice(0, 70) || 'sharemusic-folia'
 }
 
-/** QQ 官方机器人语音条（含 MP3/WAV）最长 5 分钟；超长或时长未知时按普通文件发送完整音频。 */
+/** QQ 官方机器人语音条（含 MP3/WAV）最长 5 分钟。 */
 export const QQ_VOICE_MAX_DURATION_MS = 5 * 60 * 1000
+/** Leave headroom under QQ's 300-second voice limit for container/frame rounding. */
+export const QQ_VOICE_SEGMENT_SECONDS = 295
 
-export function shouldSendDirectAudioAsFile(session: Pick<BotSessionLike, 'platform'>, song: Pick<Song, 'durationMs'>): boolean {
-  if (String(session.platform ?? '').toLowerCase() !== 'qq') return false
-  const durationMs = Number(song.durationMs)
-  return !Number.isFinite(durationMs) || durationMs <= 0 || durationMs > QQ_VOICE_MAX_DURATION_MS
+function directAudioDurationMs(song: Pick<Song, 'durationMs'>, audio?: Pick<ResolvedAudio, 'sizeBytes' | 'bitrate'>): number {
+  const declared = Number(song.durationMs)
+  const estimated = audio && Number(audio.sizeBytes) > 0 && Number(audio.bitrate) > 0
+    ? Number(audio.sizeBytes) * 8000 / Number(audio.bitrate) : 0
+  return Math.max(Number.isFinite(declared) && declared > 0 ? declared : 0, Number.isFinite(estimated) ? estimated : 0)
 }
 
-function directAudioFilename(song: Song, audio: ResolvedAudio): string {
+export function shouldSplitDirectAudio(
+  session: Pick<BotSessionLike, 'platform'>,
+  song: Pick<Song, 'durationMs'>,
+  audio?: Pick<ResolvedAudio, 'sizeBytes' | 'bitrate'>,
+): boolean {
+  if (String(session.platform ?? '').toLowerCase() !== 'qq') return false
+  return directAudioDurationMs(song, audio) > QQ_VOICE_MAX_DURATION_MS
+}
+
+function audioFileExtension(audio: ResolvedAudio): string {
   const declared = String(audio.format ?? '').trim().toLowerCase().replace(/^\./, '')
   let extension = /^[a-z0-9]{1,5}$/.test(declared) ? declared : ''
   if (!extension) {
     try { extension = /\.([a-z0-9]{1,5})$/i.exec(new URL(audio.url).pathname)?.[1]?.toLowerCase() ?? '' } catch { /* fall through */ }
   }
-  return `${safeFileStem(song.title ? `${song.title} - ${artistTextOf(song)}` : artistTextOf(song))}.${extension || 'mp3'}`
+  return extension || 'mp3'
+}
+
+function audioDownloadFilename(song: Song, audio: ResolvedAudio, qualityTag = ''): string {
+  const base = [song.title, artistTextOf(song)].filter(Boolean).join(' - ')
+  const stem = qualityTag ? `${base} [${qualityTag}]` : base
+  return `${safeFileStem(stem)}.${audioFileExtension(audio)}`
+}
+
+function audioDataMime(audio: ResolvedAudio): string {
+  const extension = audioFileExtension(audio)
+  return extension === 'wav' ? 'audio/wav'
+    : extension === 'ogg' ? 'audio/ogg'
+      : extension === 'flac' ? 'audio/flac'
+        : extension === 'm4a' ? 'audio/mp4'
+          : 'audio/mpeg'
+}
+
+function describeDownloadedQuality(audio: ResolvedAudio, requested: AudioDownloadQuality) {
+  const actualId = String(audio.quality ?? '').trim().toLowerCase()
+  const actual = AUDIO_DOWNLOAD_QUALITIES.find(quality => quality.id === actualId) ?? requested
+  const kbps = Number(audio.bitrate) > 0 ? `${Math.round(Number(audio.bitrate) / 1000)}kbps` : ''
+  const format = String(audio.format ?? '').trim().toUpperCase()
+  const summary = [actual.label, kbps, format].filter(Boolean).join(' ')
+  const tag = [actual.label, Number(audio.bitrate) > 0 ? `${Math.round(Number(audio.bitrate) / 1000)}K` : ''].filter(Boolean).join(' ')
+  return { actual, summary, tag, fallback: Boolean(actualId) && actual.id !== requested.id }
 }
 
 function stripKeywordColors(snapshot: ThemeSnapshot): ThemeSnapshot {
@@ -239,6 +282,7 @@ export class ShareMusicBotService {
   private readonly now: () => number
   private readonly random: () => number
   private readonly fetchImpl: typeof fetch
+  private readonly splitAudioForVoice: typeof defaultSplitAudioForVoice
 
   constructor(deps: BotServiceDeps) {
     this.deps = deps
@@ -253,6 +297,7 @@ export class ShareMusicBotService {
     this.now = deps.now ?? Date.now
     this.random = deps.random ?? Math.random
     this.fetchImpl = deps.fetch ?? fetch
+    this.splitAudioForVoice = deps.splitAudioForVoice ?? defaultSplitAudioForVoice
     for (const dir of [this.paths.dataDir, this.paths.cardsDir, this.paths.coversDir, this.paths.artifactsDir, path.join(this.paths.artifactsDir, 'previews'), this.paths.tempDir]) {
       fs.mkdirSync(dir, { recursive: true })
     }
@@ -267,7 +312,7 @@ export class ShareMusicBotService {
     })
   }
 
-  private async directAudioFileDataUrl(audio: ResolvedAudio, filename: string): Promise<string> {
+  private async fetchAudioBytes(audio: ResolvedAudio): Promise<Buffer> {
     const response = await this.fetchImpl(audio.url, {
       signal: AbortSignal.timeout(Math.max(30_000, this.config.music.timeoutMs)),
       redirect: 'follow',
@@ -276,13 +321,20 @@ export class ShareMusicBotService {
     const bytes = Buffer.from(await response.arrayBuffer())
     if (!bytes.length) throw new Error('音源返回了空音频，无法发送')
     if (bytes.length > QQ_FILE_HARD_LIMIT_BYTES) throw new Error('音频文件超过 QQ 200MB 文件上限，无法直接发送')
-    const extension = filename.split('.').pop()?.toLowerCase()
-    const mime = extension === 'wav' ? 'audio/wav'
-      : extension === 'ogg' ? 'audio/ogg'
-        : extension === 'flac' ? 'audio/flac'
-          : extension === 'm4a' ? 'audio/mp4'
-            : 'audio/mpeg'
-    return `data:${mime};base64,${bytes.toString('base64')}`
+    return bytes
+  }
+
+  private async prepareDirectAudio(session: BotSessionLike, song: Song, audio: ResolvedAudio): Promise<h[]> {
+    if (!shouldSplitDirectAudio(session, song, audio)) return [h('audio', { src: audio.url })]
+    const bytes = await this.fetchAudioBytes(audio)
+    const parts = await this.splitAudioForVoice({
+      input: bytes,
+      inputFormat: audioFileExtension(audio),
+      ffmpegPath: this.config.render.ffmpegPath || 'ffmpeg',
+      tempDir: this.paths.tempDir,
+      segmentSeconds: QQ_VOICE_SEGMENT_SECONDS,
+    })
+    return parts.map(part => h('audio', { src: `data:audio/mpeg;base64,${part.toString('base64')}` }))
   }
 
   private userOf(session: BotSessionLike): string {
@@ -349,15 +401,35 @@ export class ShareMusicBotService {
       index + 1,
       { command: optionCommand(flow.id, flow.version, index + 1), label: '渲染视频' },
       { command: playCommand(flow.id, flow.version, index + 1), label: '直接播放' },
+      { command: downloadCommand(flow.id, flow.version, index + 1), label: '下载' },
     ])
     // Deliberately no song title / artist columns here: all heavy metadata is shown by the original list card above.
     const body = buildSelectionText({
       title: `点歌 · ${keyword}`,
-      columns: ['序号', '渲染', '播放'],
+      columns: ['序号', '渲染', '播放', '下载'],
       rows,
       hint: null,
     })
     return this.sendImagesThenMarkdown(session, body, [{ png: candidatePng, alt: 'ShareMusic 原版候选歌曲选择卡' }])
+  }
+
+  /** A fresh Markdown-only card for choosing the file-download quality. */
+  private async sendDownloadQuality(session: BotSessionLike, flow: FlowRecord, song: Song, option: number): Promise<string | undefined> {
+    const buttons = AUDIO_DOWNLOAD_QUALITIES.map(quality => ({
+      command: downloadFileCommand(flow.id, flow.version, option, quality.id),
+      label: quality.id === 'lossless' ? '无损' : `${quality.label} ${quality.detail.split(' ')[0]}`,
+    }))
+    const body = buildSelectionText({
+      title: `下载 · ${song.title}`,
+      description: `${artistTextOf(song)} · ${formatDuration(song.durationMs)} · 全部以文件发送，不占 Folia 生成次数`,
+      columns: ['下载音质', '下载音质', '下载音质', '下载音质'],
+      rows: [
+        buttons,
+        [{ command: backCommand(flow.id, flow.version), label: '↩ 返回上一步' }, '', '', ''],
+      ],
+      hint: '点选音质只会填入指令，请再发送；无损以音源实际可用为准。',
+    })
+    return sentMessageId(await session.send(h('markdown', body)))
   }
 
   private async sendStyleSelection(session: BotSessionLike, flow: FlowRecord, song: Song, styles: StyleOption[], cardPng: Buffer, postLyricCard = false): Promise<string | undefined> {
@@ -434,7 +506,7 @@ export class ShareMusicBotService {
     }
     try {
       const flow = this.store.getFlow(flowId)
-      if (!flow || flow.scopeKey !== this.scopeOf(session)) throw new FlowConflictError()
+      if (!flow || flow.scopeKey !== this.scopeOf(session) || flow.stage !== 'song') throw new FlowConflictError()
       const results = Array.isArray(flow.payload.results) ? flow.payload.results as Song[] : []
       const selected = results[option - 1]
       if (!selected) {
@@ -452,19 +524,102 @@ export class ShareMusicBotService {
         ? await this.music.resolveMetadata(selected, { timeoutMs: this.config.music.timeoutMs })
         : selected
       const audio = await this.music.resolveAudio(song, { timeoutMs: this.config.music.timeoutMs })
-      const sendAsFile = shouldSendDirectAudioAsFile(session, song)
-      const filename = sendAsFile ? directAudioFilename(song, audio) : ''
-      const audioElement = sendAsFile
-        ? h('file', { src: await this.directAudioFileDataUrl(audio, filename), filename })
-        : h('audio', { src: audio.url })
-      await session.send(`直接点歌：${song.title} — ${artistTextOf(song)}（第三方匿名音源；不占用 Folia 生成次数${sendAsFile ? '；QQ 语音最长 5 分钟，本曲以文件发送' : ''}）`)
-      await session.send(audioElement)
+      const audioElements = await this.prepareDirectAudio(session, song, audio)
+      const splitNote = audioElements.length > 1 ? `；QQ 语音最长 5 分钟，已切成 ${audioElements.length} 段发送` : ''
+      await session.send(`直接点歌：${song.title} — ${artistTextOf(song)}（第三方匿名音源；不占用 Folia 生成次数${splitNote}）`)
+      for (const element of audioElements) await session.send(element)
     } catch (error) {
       if (error instanceof FlowConflictError) {
         await session.send('这张点歌卡已过期或已处理过，不会重复点歌。')
         return
       }
       this.deps.logger?.warn?.('direct play failed', error)
+      await session.send(describeMusicFailure(error))
+    }
+  }
+
+  /** Candidate-card 下载 action: replace the search card with a fresh Markdown quality picker. */
+  async openDownload(session: BotSessionLike, flowId: string, versionRaw: string | number, optionRaw: string | number): Promise<void> {
+    let version: number
+    let option: number
+    try {
+      version = parsePositiveInt(versionRaw, 'version')
+      option = parsePositiveInt(optionRaw, 'option')
+    } catch {
+      await session.send('下载指令无效，请重新点击下载按钮。')
+      return
+    }
+    try {
+      const flow = this.store.getFlow(flowId)
+      if (!flow || flow.scopeKey !== this.scopeOf(session) || flow.stage !== 'song') throw new FlowConflictError()
+      const results = Array.isArray(flow.payload.results) ? flow.payload.results as Song[] : []
+      const selected = results[option - 1]
+      if (!selected) {
+        await session.send(`序号超出范围，请输入 1–${results.length}。`)
+        return
+      }
+      const oldCardId = flow.cardMessageId
+      const ready = this.store.transitionFlow({
+        flowId: flow.id, expectedVersion: version, scopeKey: flow.scopeKey, stage: 'download',
+        payloadPatch: { downloadOption: option, selectedSong: selected, pending: null },
+        now: this.now(), ttlMs: this.config.qq.cardTtlMs,
+      })
+      await this.recallPrevious(session, oldCardId)
+      const sent = await this.sendDownloadQuality(session, ready, selected, option)
+      if (sent) this.store.setFlowCard(flow.id, sent, this.now())
+    } catch (error) {
+      if (error instanceof FlowConflictError) {
+        await session.send('这张点歌卡已过期或已处理过，请重新 /点歌 搜索。')
+        return
+      }
+      this.deps.logger?.warn?.('open download failed', error)
+      await session.send(`打开音质选择失败：${error instanceof Error ? error.message : String(error)}。不会扣次。`)
+    }
+  }
+
+  /** `smget`: resolve the chosen quality and always deliver the song as a downloadable file. */
+  async downloadAudio(session: BotSessionLike, flowId: string, versionRaw: string | number, optionRaw: string | number, qualityRaw: string): Promise<void> {
+    let version: number
+    let option: number
+    const quality = findAudioDownloadQuality(qualityRaw)
+    try {
+      version = parsePositiveInt(versionRaw, 'version')
+      option = parsePositiveInt(optionRaw, 'option')
+      if (!quality) throw new RangeError('unknown quality')
+    } catch {
+      await session.send('下载指令无效，请重新点击下载按钮选择音质。')
+      return
+    }
+    try {
+      const flow = this.store.getFlow(flowId)
+      if (!flow || flow.scopeKey !== this.scopeOf(session) || flow.stage !== 'download'
+        || Number(flow.payload.downloadOption) !== option) throw new FlowConflictError()
+      const results = Array.isArray(flow.payload.results) ? flow.payload.results as Song[] : []
+      const selected = results[option - 1]
+      if (!selected) {
+        await session.send(`序号超出范围，请输入 1–${results.length}。`)
+        return
+      }
+      const oldCardId = flow.cardMessageId
+      this.store.transitionFlow({
+        flowId: flow.id, expectedVersion: version, scopeKey: flow.scopeKey, stage: 'expired',
+        payloadPatch: { download: true, downloadedQuality: quality.id, selectedSong: selected, directPlay: false }, now: this.now(),
+      })
+      await this.recallPrevious(session, oldCardId)
+      const song = await this.music.resolveMetadata(selected, { timeoutMs: this.config.music.timeoutMs })
+      const audio = await this.music.resolveAudio(song, { level: quality.level, timeoutMs: this.config.music.timeoutMs })
+      const described = describeDownloadedQuality(audio, quality)
+      const filename = audioDownloadFilename(song, audio, described.tag)
+      const bytes = await this.fetchAudioBytes(audio)
+      const fallbackNote = described.fallback ? `；所选${quality.label}当前不可用，按实际返回的${described.summary} 发送` : ''
+      await session.send(`文件下载：${song.title} — ${artistTextOf(song)}（${described.summary}；以文件发送，不占 Folia 生成次数${fallbackNote}）`)
+      await session.send(h('file', { src: `data:${audioDataMime(audio)};base64,${bytes.toString('base64')}`, filename }))
+    } catch (error) {
+      if (error instanceof FlowConflictError) {
+        await session.send('这张下载卡已过期或已经处理过，请重新 /点歌 搜索。')
+        return
+      }
+      this.deps.logger?.warn?.('download failed', error)
       await session.send(describeMusicFailure(error))
     }
   }
@@ -536,6 +691,25 @@ export class ShareMusicBotService {
         const png = fs.readFileSync(candidatePath)
         const sent = await this.sendSongSelection(
           session, ready, results, png, String(flow.payload.source ?? ''), String(flow.payload.keyword ?? ''),
+        )
+        if (sent) this.store.setFlowCard(flow.id, sent, this.now())
+        return
+      }
+      if (flow.stage === 'download') {
+        const results = Array.isArray(flow.payload.results) ? flow.payload.results as Song[] : []
+        const candidatePath = typeof flow.payload.candidateCardPath === 'string' ? flow.payload.candidateCardPath : ''
+        if (!results.length || !candidatePath || !fs.existsSync(candidatePath)) {
+          await session.send('上一步的候选歌曲卡已不存在，请重新 /sharemusic 搜索。')
+          return
+        }
+        const ready = this.store.transitionFlow({
+          flowId: flow.id, expectedVersion: version, scopeKey: flow.scopeKey, stage: 'song',
+          payloadPatch: { pending: null, returnedFrom: 'download', downloadOption: null },
+          now: this.now(), ttlMs: this.config.qq.cardTtlMs,
+        })
+        await this.recallPrevious(session, oldCardId)
+        const sent = await this.sendSongSelection(
+          session, ready, results, fs.readFileSync(candidatePath), String(flow.payload.source ?? ''), String(flow.payload.keyword ?? ''),
         )
         if (sent) this.store.setFlowCard(flow.id, sent, this.now())
         return

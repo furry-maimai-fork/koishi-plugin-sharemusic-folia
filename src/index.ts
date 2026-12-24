@@ -466,6 +466,16 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       if (!session) return
       await service.playDirect(asSession(session), String(flowId ?? ''), String(version ?? ''), String(option ?? ''))
     })
+  ctx.command('smdownload <flowId:string> <version:string> <option:string>', '打开下载音质选择卡（以文件发送，不占视频次数）')
+    .action(async ({ session }, flowId, version, option) => {
+      if (!session) return
+      await service.openDownload(asSession(session), String(flowId ?? ''), String(version ?? ''), String(option ?? ''))
+    })
+  ctx.command('smget <flowId:string> <version:string> <option:string> <quality:string>', '按所选音质下载歌曲文件（由音质卡按钮填入，不占视频次数）')
+    .action(async ({ session }, flowId, version, option, quality) => {
+      if (!session) return
+      await service.downloadAudio(asSession(session), String(flowId ?? ''), String(version ?? ''), String(option ?? ''), String(quality ?? ''))
+    })
   ctx.command('smback <flowId:string> <version:string>', '返回上一级选择（由样式表或预览卡的按钮填入）')
     .action(async ({ session }, flowId, version) => {
       if (!session) return

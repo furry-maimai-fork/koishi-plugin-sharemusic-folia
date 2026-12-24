@@ -4,6 +4,7 @@ export type MusicSource = 'netease' | 'qq' | 'kugou'
 
 export type FlowStage =
   | 'song'
+  | 'download'
   | 'style'
   | 'preview_rendering'
   | 'preview'

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.19 — 2026-12-24
+
+- Added a `下载` button after `直接播放` on the candidate card. It replaces the card with a new Markdown-only quality picker (`标准 128k` / `较高 192k` / `极高 320k` / `无损`) and includes back navigation. All downloads send the full audio as a file regardless of duration; unavailable lossless is reported with the actual quality returned by the source.
+- Direct play no longer falls back to a file. QQ tracks within 5 minutes stay a single voice message; over 5 minutes are split into MP3 voice segments of at most 295 seconds and sent sequentially (e.g. 5:26 becomes 4:55 + 0:31). Both paths remain outside Folia render quota.
+
 ## 0.4.18 — 2026-12-24
 
 - Fixed QQ direct-play failures (`Bad Request` / `40093013 上传音频时长超过限制`) for songs longer than QQ's 5-minute voice-message limit. On QQ, tracks over 5 minutes (or with unknown duration) now send the full MP3 as a downloadable file (`file_type=4`) through the adapter's chunked file upload; shorter tracks keep the voice-message path. No Folia quota is charged.

@@ -7,7 +7,7 @@ import { h } from 'koishi'
 import { createDefaultThemeSnapshot } from '../../src/theme'
 import { InstrumentalError, type LyricDocument, type MusicClient, type Song } from '../../src/music'
 import { StateStore } from '../../src/core/store'
-import { BUILTIN_STYLES, QQ_VOICE_MAX_DURATION_MS, ShareMusicBotService, TRIAL_RENDER_SECONDS, shouldSendDirectAudioAsFile, styleButtonLabel, type BotSessionLike } from '../../src/service'
+import { BUILTIN_STYLES, QQ_VOICE_MAX_DURATION_MS, ShareMusicBotService, TRIAL_RENDER_SECONDS, shouldSplitDirectAudio, styleButtonLabel, type BotSessionLike } from '../../src/service'
 import { resolveRuntimePaths, type Config } from '../../src/config'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
@@ -45,7 +45,15 @@ class FakeSession implements BotSessionLike {
   lastText(): string { return JSON.stringify(this.sent.at(-1)) }
 }
 
-function svc(overrides: { instrumental?: boolean; previewThrows?: boolean; modStyles?: number; songDurationMs?: number; fetchImpl?: typeof fetch } = {}) {
+function svc(overrides: {
+  instrumental?: boolean
+  previewThrows?: boolean
+  modStyles?: number
+  songDurationMs?: number
+  fetchImpl?: typeof fetch
+  audioResult?: (song: Song, options: any) => any
+  splitAudioForVoice?: (input: { input: Buffer; inputFormat?: string; ffmpegPath?: string; tempDir: string; segmentSeconds?: number }) => Promise<Buffer[]>
+} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smf-service-'))
   config.dataDir = path.join(dir, 'data')
   const paths = resolveRuntimePaths(config, dir, process.cwd())
@@ -53,6 +61,7 @@ function svc(overrides: { instrumental?: boolean; previewThrows?: boolean; modSt
   let searchCalls = 0
   const previewCalls: any[] = []
   const candidateCalls: any[] = []
+  const audioCalls: Array<{ song: Song; options: any }> = []
   const music = {
     async search() {
       searchCalls += 1
@@ -64,7 +73,10 @@ function svc(overrides: { instrumental?: boolean; previewThrows?: boolean; modSt
       return lyricsA
     },
     async resolveCover() { return { url: '', source: 'netease', songId: '100' } },
-    async resolveAudio() { return { url: 'https://cdn.example.test/song.mp3', source: 'netease', songId: '100', bitrate: 128000 } },
+    async resolveAudio(song: Song, options: any = {}) {
+      audioCalls.push({ song, options })
+      return overrides.audioResult?.(song, options) ?? { url: 'https://cdn.example.test/song.mp3', source: 'netease', songId: '100', bitrate: 128000, format: 'mp3', quality: 'standard' }
+    },
   } as unknown as MusicClient
   const themeLookup = {
     async lookup(input: { title?: string; artist?: string }) {
@@ -85,8 +97,9 @@ function svc(overrides: { instrumental?: boolean; previewThrows?: boolean; modSt
       : { mode: `mod:demo${index + 1}:stage`, label: `演示样式 ${index + 1}`, origin: 'mod' as const, modId: `demo${index + 1}` }),
     getModSources: () => ({ letterpress: '/tmp/letterpress' }),
     fetch: overrides.fetchImpl,
+    splitAudioForVoice: overrides.splitAudioForVoice,
   })
-  return { service, store, paths, fake: { get searchCalls() { return searchCalls }, previewCalls, candidateCalls, get wakeCount() { return wakeCount } } }
+  return { service, store, paths, fake: { get searchCalls() { return searchCalls }, previewCalls, candidateCalls, audioCalls, get wakeCount() { return wakeCount } } }
 }
 
 test('full A-scheme flow: table buttons fill commands, old cards recall, real single-frame preview then confirm charge', async () => {
@@ -100,14 +113,20 @@ test('full A-scheme flow: table buttons fill commands, old cards recall, real si
   assert.equal(fake.candidateCalls[0].length, 2, 'all candidates are passed to the original candidate-list card renderer')
   assert.ok(session.lastText().indexOf('data:image/png;base64') < session.lastText().indexOf('序号'), 'original candidate card appears above the numeric table')
   assert.ok(!session.lastText().includes('晚风与潮汐'), 'table cells must not repeat candidate song names')
-  assert.ok(session.lastText().includes('| 序号 | 渲染 | 播放 |'), 'render and play actions are separate columns')
+  assert.ok(session.lastText().includes('| 序号 | 渲染 | 播放 | 下载 |'), 'render, play and download actions are separate columns')
   assert.ok(!session.lastText().includes('| 序号 | 操作 |'), 'old combined operation column is gone')
   assert.ok(session.lastText().includes(encodeURIComponent('渲染视频')))
   assert.ok(session.lastText().includes(encodeURIComponent('直接播放')))
+  assert.ok(session.lastText().includes(encodeURIComponent('下载')))
   assert.ok(!session.lastText().includes('做视频 1'))
   assert.match(session.lastText(), /qqbot-cmd-input/)
   assert.ok(!session.lastText().includes('请按序号操作') && !session.lastText().includes('点选只'), 'candidate Markdown omits all instructional prose')
   assert.ok(session.lastText().includes(encodeURIComponent(`smpick ${flow.id} 1 1`)))
+  assert.ok(session.lastText().includes(encodeURIComponent(`smdownload ${flow.id} 1 1`)))
+  assert.ok(
+    session.lastText().indexOf(encodeURIComponent(`smplay ${flow.id} 1 1`)) < session.lastText().indexOf(encodeURIComponent(`smdownload ${flow.id} 1 1`)),
+    'download button sits after direct play',
+  )
   assert.equal(session.recalled.length, 0)
 
   await service.pick(session, flow.id, flow.version, '1')
@@ -258,39 +277,106 @@ test('ordinary direct 点歌 branch recalls the search card, sends anonymous aud
   store.close()
 })
 
-test('direct 点歌 sends an over-5-minute QQ song as a downloadable MP3 file instead of an unsupported voice message', async () => {
+test('direct 点歌 splits an over-5-minute QQ song into voice segments and never sends a file', async () => {
   const bytes = Buffer.from('ID3-fake-mp3-payload')
-  let downloaded = ''
+  const downloads: string[] = []
+  const splitCalls: any[] = []
   const { service, store, fake } = svc({
     songDurationMs: 325868,
     fetchImpl: async (input) => {
-      downloaded = String(input)
+      downloads.push(String(input))
       return new Response(bytes, { status: 200 })
+    },
+    splitAudioForVoice: async (input) => {
+      splitCalls.push(input)
+      return [Buffer.from('first-voice-segment'), Buffer.from('second-voice-segment')]
     },
   })
   const session = new FakeSession()
   await service.searchAndOffer(session, '晚风')
   const flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
   await service.playDirect(session, flow.id, flow.version, 1)
-  assert.equal(downloaded, 'https://cdn.example.test/song.mp3')
+  assert.deepEqual(downloads, ['https://cdn.example.test/song.mp3'])
+  assert.equal(splitCalls.length, 1)
+  assert.deepEqual(splitCalls[0].input, bytes)
+  assert.equal(splitCalls[0].inputFormat, 'mp3')
+  assert.equal(splitCalls[0].segmentSeconds, 295)
   assert.equal(store.getFlow(flow.id)?.stage, 'expired')
-  const note = session.sent.at(-2) as string
-  assert.match(note, /QQ 语音最长 5 分钟，本曲以文件发送/)
-  const file = session.sent.at(-1) as h
-  assert.equal(file.type, 'file')
-  assert.equal(file.attrs.filename, '晚风与潮汐 - 沈遥.mp3')
-  assert.equal(file.attrs.src, `data:audio/mpeg;base64,${bytes.toString('base64')}`)
+  const note = session.sent.at(-3) as string
+  assert.match(note, /QQ 语音最长 5 分钟，已切成 2 段发送/)
+  const sentAudio = session.sent.slice(-2) as h[]
+  assert.deepEqual(sentAudio.map(item => item.type), ['audio', 'audio'])
+  assert.equal(sentAudio[0].attrs.src, `data:audio/mpeg;base64,${Buffer.from('first-voice-segment').toString('base64')}`)
+  assert.equal(sentAudio[1].attrs.src, `data:audio/mpeg;base64,${Buffer.from('second-voice-segment').toString('base64')}`)
+  assert.ok(!session.sent.some(item => item instanceof h && item.type === 'file'), 'direct play must not fall back to a file')
   assert.equal(fake.previewCalls.length, 0)
   assert.equal(store.countJobsByStatus('queued'), 0)
   assert.equal(store.getQuotaUsage('qq:bot-1:group-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
   store.close()
 })
 
-test('direct-audio transport keeps short QQ tracks as voice and leaves non-QQ platforms on audio', () => {
-  assert.equal(shouldSendDirectAudioAsFile({ platform: 'qq' }, { durationMs: QQ_VOICE_MAX_DURATION_MS }), false)
-  assert.equal(shouldSendDirectAudioAsFile({ platform: 'qq' }, { durationMs: QQ_VOICE_MAX_DURATION_MS + 1 }), true)
-  assert.equal(shouldSendDirectAudioAsFile({ platform: 'qq' }, { durationMs: 0 }), true)
-  assert.equal(shouldSendDirectAudioAsFile({ platform: 'onebot' }, { durationMs: 325868 }), false)
+test('direct-audio transport only splits long tracks on QQ', () => {
+  assert.equal(shouldSplitDirectAudio({ platform: 'qq' }, { durationMs: QQ_VOICE_MAX_DURATION_MS }), false)
+  assert.equal(shouldSplitDirectAudio({ platform: 'qq' }, { durationMs: QQ_VOICE_MAX_DURATION_MS + 1 }), true)
+  assert.equal(shouldSplitDirectAudio({ platform: 'qq' }, { durationMs: 0 }, { sizeBytes: 5214920, bitrate: 128000 }), true)
+  assert.equal(shouldSplitDirectAudio({ platform: 'onebot' }, { durationMs: 325868 }), false)
+})
+
+test('download button opens a new Markdown quality card; selecting a quality always sends a file', async () => {
+  const bytes = Buffer.from('ID3-downloadable-mp3')
+  const { service, store, fake } = svc({
+    fetchImpl: async () => new Response(bytes, { status: 200 }),
+    audioResult: (_song, options) => ({
+      url: 'https://cdn.example.test/song.mp3', source: 'netease', songId: '100',
+      bitrate: options.level === 'standard' ? 128000 : 320000, format: 'mp3',
+      quality: options.level === 'lossless' ? 'exhigh' : options.level,
+    }),
+  })
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  await service.openDownload(session, flow.id, flow.version, 1)
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'download')
+  assert.equal(session.recalled[0], 'msg-1')
+  const card = session.sent.at(-1) as h
+  assert.equal(card.type, 'markdown')
+  const cardText = JSON.stringify(card)
+  assert.ok(cardText.includes('下载 · 晚风与潮汐'))
+  assert.ok(cardText.includes('全部以文件发送'))
+  for (const quality of ['standard', 'higher', 'exhigh', 'lossless']) {
+    assert.ok(cardText.includes(encodeURIComponent(`smget ${flow.id} ${flow.version} 1 ${quality}`)), `quality option ${quality} must be selectable`)
+  }
+  assert.ok(cardText.includes(encodeURIComponent(`smback ${flow.id} ${flow.version}`)), 'quality card has a back button')
+  assert.equal(fake.audioCalls.length, 0)
+
+  await service.downloadAudio(session, flow.id, flow.version, 1, 'lossless')
+  assert.equal(store.getFlow(flow.id)?.stage, 'expired')
+  assert.equal(fake.audioCalls.at(-1)?.options.level, 'lossless')
+  const notice = session.sent.at(-2) as string
+  assert.match(notice, /所选无损当前不可用，按实际返回的极高 320kbps MP3 发送/)
+  const file = session.sent.at(-1) as h
+  assert.equal(file.type, 'file')
+  assert.equal(file.attrs.filename, '晚风与潮汐 - 沈遥 [极高 320K].mp3')
+  assert.equal(file.attrs.src, `data:audio/mpeg;base64,${bytes.toString('base64')}`)
+  assert.equal(store.countJobsByStatus('queued'), 0)
+  assert.equal(store.getQuotaUsage('qq:bot-1:group-1:user-1', 3, NOW, 'Asia/Shanghai').used, 0)
+  store.close()
+})
+
+test('download quality card can return to the candidate song list', async () => {
+  const { service, store } = svc()
+  const session = new FakeSession()
+  await service.searchAndOffer(session, '晚风')
+  let flow = store.getActiveFlow('qq:bot-1:group-1:user-1', NOW)!
+  await service.openDownload(session, flow.id, flow.version, 1)
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'download')
+  await service.back(session, flow.id, flow.version)
+  flow = store.getFlow(flow.id)!
+  assert.equal(flow.stage, 'song')
+  assert.ok(session.lastText().includes(encodeURIComponent(`smdownload ${flow.id} ${flow.version} 1`)))
+  store.close()
 })
 
 test('返回上一级 works from style to reissued candidate list and from preview back to styles, without charging', async () => {
