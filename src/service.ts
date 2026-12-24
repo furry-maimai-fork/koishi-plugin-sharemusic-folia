@@ -492,7 +492,9 @@ export class ShareMusicBotService {
     const standaloneActions = [buildCommandInput(backCommand(flow.id, flow.version), '↩ 返回上一步')]
     if (browserLink) {
       standaloneActions.push(`[在自己的浏览器中渲染](${browserLink})`)
-      standaloneActions.push(`点击复制使用浏览器打开→\n\n\`\`\`\n${browserLink}\n\`\`\``)
+      // The text directly after the opening fence is the Markdown info string. QQ uses it
+      // as the code-block action label and places the copy affordance automatically.
+      standaloneActions.push(`\`\`\`点击复制使用浏览器打开→\n${browserLink}\n\`\`\``)
     }
     body += `\n\n${standaloneActions.join('\n\n')}`
     return sentMessageId(await session.send(h('markdown', body)))

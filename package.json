@@ -1,6 +1,6 @@
 {
   "name": "koishi-plugin-sharemusic-folia",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "private": true,
   "description": "基于 Folia 的 Koishi 歌词视频生成插件。",
   "main": "lib/index.js",

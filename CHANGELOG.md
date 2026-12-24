@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4 — 2026-12-24
+
+- Fixed the browser-render copy block to use `点击复制使用浏览器打开→` directly as the opening-fence info-string marker (` ```点击复制使用浏览器打开→ `) with the URL on the next line. QQ now places its automatic copy control in the proper position; the separate hint paragraph was removed.
+
 ## 0.6.3 — 2026-12-24
 
 - Below the `在自己的浏览器中渲染` link in the style picker, added the copy helper `点击复制使用浏览器打开→` followed by a fenced Markdown code block containing the same browser-render URL (no table), so QQ users can copy the whole link with one tap.

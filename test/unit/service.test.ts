@@ -342,9 +342,9 @@ test('public self-render adds a browser-open button under the style picker and s
   assert.ok(backLine && !backLine.trimStart().startsWith('|'), 'back button is emitted as its own standalone line before the browser link')
   const linkPos = body.indexOf('[在自己的浏览器中渲染](https://music.example.test/s/deadbeef)')
   assert.ok(body.indexOf('smback') < linkPos, 'standalone back button comes before the browser link')
-  const copyBlock = '\n\n点击复制使用浏览器打开→\n\n```\nhttps://music.example.test/s/deadbeef\n```'
-  assert.ok(body.endsWith(copyBlock), 'below the browser-render link is a fenced code block with the copyable URL')
-  assert.ok(body.indexOf('\n\n点击复制使用浏览器打开→') > linkPos, 'copy instruction comes after the browser-render button')
+  const copyBlock = '\n\n```点击复制使用浏览器打开→\nhttps://music.example.test/s/deadbeef\n```'
+  assert.ok(body.endsWith(copyBlock), 'the copy hint is the opening-fence info string, followed directly by the URL line')
+  assert.ok(body.indexOf('\n\n```点击复制使用浏览器打开→') > linkPos, 'copy code block comes after the browser-render button')
   assert.equal(shared?.song.id, '100')
   assert.equal(shared?.lyrics.length, 3)
   assert.ok(shared?.styles.length === BUILTIN_STYLES.length && shared.styles.every(style => !style.mode.startsWith('mod:')))
